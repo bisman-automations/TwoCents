@@ -22,19 +22,37 @@ command -v xcodegen >/dev/null || { echo "Installing XcodeGen…"; brew install 
 
 echo "▸ Looking for a connected iPhone…"
 DEVICES_JSON=$(mktemp)
-xcrun devicectl list devices --json-output "$DEVICES_JSON" >/dev/null
-read -r DEVICE_UDID DEVICE_NAME < <(python3 - "$DEVICES_JSON" <<'PY'
+xcrun devicectl list devices --json-output "$DEVICES_JSON" >/dev/null 2>&1 || true
+DEVICE_LINE=$(python3 - "$DEVICES_JSON" <<'PY' || true
 import json, sys
-devices = json.load(open(sys.argv[1]))["result"]["devices"]
-for d in devices:
+try:
+    devices = json.load(open(sys.argv[1]))["result"]["devices"]
+except Exception:
+    devices = []
+def usable(d):
     hw, conn = d.get("hardwareProperties", {}), d.get("connectionProperties", {})
-    if hw.get("platform") == "iOS" and conn.get("tunnelState") in ("connected", "available"):
-        print(hw.get("udid"), d.get("deviceProperties", {}).get("name", "iPhone"))
+    return (hw.get("platform") == "iOS" and hw.get("deviceType", "iPhone") == "iPhone"
+            and conn.get("pairingState") == "paired"
+            and conn.get("tunnelState") in ("connected", "available", "disconnected"))
+# Prefer a device that's connected right now
+devices.sort(key=lambda d: d.get("connectionProperties", {}).get("tunnelState") != "connected")
+for d in devices:
+    if usable(d):
+        print(d["hardwareProperties"]["udid"], d.get("deviceProperties", {}).get("name", "iPhone"))
         break
 PY
 )
 rm -f "$DEVICES_JSON"
-[ -n "${DEVICE_UDID:-}" ] || { echo "No connected iPhone found. Connect it with a cable (or on the same Wi-Fi), unlock it, and try again."; exit 1; }
+DEVICE_UDID=${DEVICE_LINE%% *}
+DEVICE_NAME=${DEVICE_LINE#* }
+if [ -z "$DEVICE_UDID" ]; then
+  echo "No paired iPhone found. This is what your Mac sees:"
+  xcrun devicectl list devices || true
+  echo
+  echo "Connect the iPhone with a cable, unlock it, tap Trust if asked, and make sure"
+  echo "Settings → Privacy & Security → Developer Mode is on. Then run this again."
+  exit 1
+fi
 echo "  Using $DEVICE_NAME ($DEVICE_UDID)"
 
 echo "▸ Generating the Xcode project…"
