@@ -71,23 +71,47 @@ final class PersistenceController: @unchecked Sendable {
             sharedDescription.cloudKitContainerOptions = sharedOptions
         }
 
+        let migration = Self.stagedMigrationManager()
         for description in [privateDescription, sharedDescription] {
             description.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
             description.setOption(true as NSNumber, forKey: NSPersistentStoreRemoteChangeNotificationPostOptionKey)
+            description.shouldMigrateStoreAutomatically = true
+            description.shouldInferMappingModelAutomatically = true
+            description.setOption(migration, forKey: NSPersistentStoreStagedMigrationManagerOptionKey)
         }
 
         container.persistentStoreDescriptions = [privateDescription, sharedDescription]
         let privateURL = privateDescription.url
         let sharedURL = sharedDescription.url
 
+        var failed: [NSPersistentStoreDescription] = []
         container.loadPersistentStores { description, error in
             if let error {
-                // A failure here usually means a bad entitlement or a corrupt store.
-                assertionFailure("Failed to load store \(description.url?.lastPathComponent ?? "?"): \(error)")
+                print("Store \(description.url?.lastPathComponent ?? "?") failed to load: \(error)")
+                failed.append(description)
             }
         }
 
+        // Safety net: if a store can't be opened or migrated, delete the local copy and
+        // load a fresh one. Everything is in iCloud, so CloudKit downloads it again.
         let coordinator = container.persistentStoreCoordinator
+        let retry = failed.filter { $0.type != NSInMemoryStoreType && $0.url != nil }
+        if !retry.isEmpty {
+            for description in retry {
+                try? coordinator.destroyPersistentStore(at: description.url!, type: .sqlite)
+                print("Recreating \(description.url!.lastPathComponent); its data will download from iCloud again.")
+            }
+            // Load through the container again (not the coordinator) so CloudKit mirroring
+            // is set up for the fresh stores.
+            container.persistentStoreDescriptions = retry
+            container.loadPersistentStores { description, error in
+                if let error {
+                    assertionFailure("Couldn't recreate store \(description.url?.lastPathComponent ?? "?"): \(error)")
+                }
+            }
+            container.persistentStoreDescriptions = [privateDescription, sharedDescription]
+        }
+
         privateStore = privateURL.flatMap { coordinator.persistentStore(for: $0) }
         sharedStore = sharedURL.flatMap { coordinator.persistentStore(for: $0) }
 
@@ -107,6 +131,17 @@ final class PersistenceController: @unchecked Sendable {
             self?.processHistory()
         }
         if !inMemory { observeCloudKitEvents() }
+    }
+
+    // MARK: - Migration
+
+    /// Upgrades stores created by older app versions, one model version at a time.
+    /// The models are built in code, so each stage names its source and destination model
+    /// explicitly; Core Data infers the (lightweight) mapping.
+    private static func stagedMigrationManager() -> NSStagedMigrationManager {
+        let v1 = NSManagedObjectModelReference(model: BudgetModel.v1, versionChecksum: BudgetModel.v1.versionChecksum)
+        let v2 = NSManagedObjectModelReference(model: BudgetModel.shared, versionChecksum: BudgetModel.shared.versionChecksum)
+        return NSStagedMigrationManager([NSCustomMigrationStage(migratingFrom: v1, to: v2)])
     }
 
     // MARK: - History merging
