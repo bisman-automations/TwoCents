@@ -130,7 +130,7 @@ struct BudgetRemainingIntent: AppIntent {
     }
 }
 
-// MARK: - Apple Wallet transaction automation
+// MARK: - Wallet transaction automation
 
 /// Meant for a Shortcuts "Transaction" automation: when you tap a card in Wallet,
 /// Shortcuts passes the amount, merchant and card here, and the expense is filed under
@@ -138,7 +138,7 @@ struct BudgetRemainingIntent: AppIntent {
 struct LogWalletTransactionIntent: AppIntent {
     static let title: LocalizedStringResource = "Log Wallet Transaction"
     static let description = IntentDescription(
-        "Logs an Apple Pay purchase. Use it in a Shortcuts Transaction automation so every tap is logged automatically."
+        "Logs a Wallet card purchase. Use it in a Shortcuts Transaction automation so every tap is logged automatically."
     )
 
     @Parameter(title: "Amount")
