@@ -102,6 +102,8 @@ private struct QuickAddView: View {
                                 .stroke(isSelected ? Color.accentColor : .clear, lineWidth: 2))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(item.displayName)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
 

@@ -132,7 +132,7 @@ jobs:
     # the images are always attached to the run as an artifact, even if the
     # App Store Connect upload step doesn't succeed.
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 75
     continue-on-error: true
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -180,9 +180,23 @@ jobs:
           PY
           cat "$GITHUB_OUTPUT"
 
-      - name: Capture screenshots
+      - name: Build for testing
         run: |
           set -o pipefail
+          # Build once for the simulator; each device then runs the tests without rebuilding.
+          xcodebuild build-for-testing \
+            -project TwoCents.xcodeproj \
+            -scheme TwoCents \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions || exit 1
+
+      - name: Capture screenshots
+        timeout-minutes: 40
+        run: |
+          set -o pipefail
+          rm -rf fastlane/screenshots/en-US
           mkdir -p fastlane/screenshots/en-US
           for size in medium large; do
             if [ "$size" = medium ]; then UDID="${{ steps.sims.outputs.medium_udid }}"; else UDID="${{ steps.sims.outputs.large_udid }}"; fi
@@ -192,13 +206,13 @@ jobs:
             xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
               --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
             xcrun simctl ui "$UDID" appearance light
-            xcodebuild test \
+            xcodebuild test-without-building \
               -project TwoCents.xcodeproj \
               -scheme TwoCents \
               -destination "id=$UDID" \
+              -derivedDataPath "$RUNNER_TEMP/dd" \
               -resultBundlePath "$RUNNER_TEMP/$size.xcresult" \
               -only-testing:TwoCentsUITests/ScreenshotTests \
-              CODE_SIGNING_ALLOWED=NO \
               | xcbeautify --renderer github-actions || echo "::warning::Some screenshot tests failed on $size"
             rm -rf "$RUNNER_TEMP/$size-attachments"
             xcrun xcresulttool export attachments \

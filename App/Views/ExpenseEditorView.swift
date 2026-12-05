@@ -133,6 +133,7 @@ struct CategoryGrid: View {
                         .stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(category.displayName)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }

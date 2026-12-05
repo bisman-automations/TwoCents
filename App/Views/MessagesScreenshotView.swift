@@ -45,15 +45,14 @@ struct MessagesScreenshotView: View {
 
     private var transcript: some View {
         VStack(spacing: 10) {
-            textBubble("Just filled up the car ⛽️", outgoing: false)
-            if let gas = payload(category: "Gas", merchant: "Shell", cents: 54_12, spender: "Mike") {
-                appBubble(gas, outgoing: false)
-            }
-            textBubble("Thanks! Grabbed groceries on the way home", outgoing: true)
-            if let groceries = payload(category: "Groceries", merchant: "Trader Joe's", cents: 86_42, spender: "Sarah") {
-                appBubble(groceries, outgoing: true)
-            }
-            if !expanded {
+            if expanded {
+                textBubble("Can you log the groceries?", outgoing: false)
+            } else {
+                textBubble("How are we doing on groceries? 🛒", outgoing: false)
+                textBubble("Just got some at Trader Joe's, logging it now", outgoing: true)
+                if let groceries = payload(category: "Groceries", merchant: "Trader Joe's", cents: 86_42, spender: "Sarah") {
+                    appBubble(groceries, outgoing: true)
+                }
                 HStack { Spacer(); Text("Delivered").font(.caption2).foregroundStyle(.secondary) }
             }
         }
