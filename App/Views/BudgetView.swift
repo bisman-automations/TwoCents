@@ -27,14 +27,19 @@ struct MonthPicker: View {
     @Binding var month: Date
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+                .accessibilityLabel("Previous month")
             Text(month.formatted(.dateTime.month(.abbreviated).year()))
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()   // keep the toolbar from squeezing the month out
             Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                .accessibilityLabel("Next month")
                 .disabled(Calendar.current.isDate(month, equalTo: .now, toGranularity: .month))
         }
+        .padding(.horizontal, 4)
     }
 
     private func shift(_ months: Int) {
@@ -112,9 +117,17 @@ private struct MonthBudgetList: View {
 struct TotalCard: View {
     let summary: MonthSummary
 
+    /// "Left in December" / "Over budget in November 2025".
+    private var headline: String {
+        let calendar = Calendar.current
+        let sameYear = calendar.isDate(summary.month, equalTo: .now, toGranularity: .year)
+        let name = summary.month.formatted(sameYear ? .dateTime.month(.wide) : .dateTime.month(.wide).year())
+        return summary.totalRemainingCents >= 0 ? "Left in \(name)" : "Over budget in \(name)"
+    }
+
     var body: some View {
         VStack(spacing: 12) {
-            Text(summary.totalRemainingCents >= 0 ? "Left this month" : "Over budget")
+            Text(headline)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
             Text(Money.format(abs(summary.totalRemainingCents), showCents: false))
