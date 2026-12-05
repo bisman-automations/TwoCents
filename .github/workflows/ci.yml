@@ -34,7 +34,25 @@ jobs:
             -scheme TwoCents \
             -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions || exit 1
+
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)["devices"]
+          phones = [d for k, v in data.items() if "iOS" in k for d in v if d["name"].startswith("iPhone")]
+          print(phones[-1]["udid"] if phones else "")')
+          [ -n "$UDID" ] || { echo "::error::No iPhone simulator available"; exit 1; }
+          xcodebuild test-without-building \
+            -project TwoCents.xcodeproj \
+            -scheme TwoCents \
+            -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -only-testing:TwoCentsTests \
             | xcbeautify --renderer github-actions || exit 1
 
       - name: Build Mac app

@@ -35,6 +35,7 @@ schemes:
     test:
       config: Debug
       targets:
+        - TwoCentsTests
         - TwoCentsUITests
     archive:
       config: Release
@@ -178,6 +179,21 @@ targets:
       path: Widget/TwoCentsWidget.entitlements
       properties:
         com.apple.security.application-groups: [$(APP_GROUP_ID)]
+
+  TwoCentsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests/TransactionImportTests.swift
+      - path: Tests/Fixtures
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).tests
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: TwoCents
 
   TwoCentsUITests:
     type: bundle.ui-testing
