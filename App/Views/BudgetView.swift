@@ -72,10 +72,7 @@ private struct MonthBudgetList: View {
     }
 
     var body: some View {
-        var summary = BudgetStore.summary(month: month, household: household,
-                                          categories: Array(categories), expenses: Array(expenses))
-        let overall = overallRecord.first?.monthlyLimitCents ?? 0
-        summary.overallLimitCents = overall > 0 ? overall : nil
+        let summary = makeSummary()
         List {
             Section {
                 TotalCard(summary: summary)
@@ -93,6 +90,14 @@ private struct MonthBudgetList: View {
                 }
             }
         }
+    }
+
+    private func makeSummary() -> MonthSummary {
+        var summary = BudgetStore.summary(month: month, household: household,
+                                          categories: Array(categories), expenses: Array(expenses))
+        let overall = overallRecord.first?.monthlyLimitCents ?? 0
+        summary.overallLimitCents = overall > 0 ? overall : nil
+        return summary
     }
 
     private func matches(_ expense: Expense, _ row: CategorySummary) -> Bool {
