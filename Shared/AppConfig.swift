@@ -5,10 +5,10 @@ import Foundation
 /// so they only need to be changed in one place.
 enum AppConfig {
     static let appGroupID: String =
-        Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String ?? "group.com.example.twocents"
+        Bundle.main.object(forInfoDictionaryKey: "AppGroupID") as? String ?? "group.com.bismanautomations.twocents"
 
     static let cloudContainerID: String =
-        Bundle.main.object(forInfoDictionaryKey: "CloudContainerID") as? String ?? "iCloud.com.example.twocents"
+        Bundle.main.object(forInfoDictionaryKey: "CloudContainerID") as? String ?? "iCloud.com.bismanautomations.twocents"
 
     /// Which process is writing, recorded on Core Data transactions so each process can
     /// merge changes made by the others.
