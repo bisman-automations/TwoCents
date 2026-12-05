@@ -72,7 +72,7 @@ xcodebuild build \
 APP_PATH=$(find "$BUILD_DIR/Build/Products/Debug-iphoneos" -maxdepth 1 -name "*.app" | head -1)
 [ -n "$APP_PATH" ] || { echo "Build finished but no .app was found."; exit 1; }
 
-echo "▸ Installing on $DEVICE_NAME…"
+echo "▸ Installing on ${DEVICE_NAME}…"
 xcrun devicectl device install app --device "$DEVICE_UDID" "$APP_PATH" >/dev/null
 
 echo "▸ Running schema setup (keep the iPhone unlocked; this takes up to a minute)…"
