@@ -251,8 +251,10 @@ struct CategoryListView: View {
                 Spacer()
                 Button("Done") { overallFocused = false }
             }
-            EditButton()
-            Button { adding = true } label: { Image(systemName: "plus") }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                EditButton()
+                Button { adding = true } label: { Image(systemName: "plus") }
+            }
         }
         .onAppear {
             overallText = household.overallBudgetCents.map { Money.plain($0) } ?? ""
