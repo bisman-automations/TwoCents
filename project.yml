@@ -23,6 +23,16 @@ options:
     iOS: "27.0"
   createIntermediateGroups: true
 
+schemes:
+  TwoCents:
+    build:
+      targets:
+        TwoCents: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+
 targets:
   TwoCents:
     type: application

@@ -60,6 +60,38 @@ The first purchase at a new merchant goes to **Other**. Recategorize it once, an
 
 App Shortcut phrases can't include a dollar amount, so "Log Gas in Two Cents" makes Siri ask "How much was it?" To log in one breath, add a personal shortcut in the Shortcuts app with the amount as a parameter.
 
+## CI/CD
+
+| Workflow | Runs when | What it does |
+|---|---|---|
+| **CI** (`ci.yml`) | Every push to `main` and every PR | Builds all three targets for the simulator. No signing. |
+| **TestFlight** (`testflight.yml`) | You push a tag like `v1.0.0`, or run it from the Actions tab | Archives a signed Release build and uploads it to TestFlight. The build number is the run number. |
+| **App Store Release** (`app-store-release.yml`) | You run it from the Actions tab | Submits a TestFlight build for App Review, and can release it automatically on approval |
+
+Signing is cloud-managed: Xcode uses an App Store Connect API key to create the distribution certificate and profiles, so there are no certificates to export.
+
+### One-time setup
+
+1. In App Store Connect, go to **Users and Access → Integrations → App Store Connect API → Team Keys** and generate a key with the **Admin** role. Admin is required for cloud-managed signing. Download the `.p8` file; Apple only lets you download it once.
+2. In the GitHub repo, go to **Settings → Secrets and variables → Actions** and add:
+
+   | Secret | Value |
+   |---|---|
+   | `ASC_KEY_ID` | The key's ID |
+   | `ASC_ISSUER_ID` | The Issuer ID shown above the keys list |
+   | `ASC_KEY_P8` | The full contents of the `.p8` file, including the BEGIN/END lines |
+   | `APPLE_TEAM_ID` | Your 10-character Team ID |
+
+3. Optional: under **Settings → Environments**, create an environment named `app-store` with yourself as a required reviewer, so every submission needs one approval click.
+
+### Shipping a version
+
+```sh
+git tag v1.0.0 && git push origin v1.0.0   # builds and uploads to TestFlight
+```
+
+Test the build in TestFlight. Then go to **Actions → App Store Release → Run workflow** with version `1.0.0`.
+
 ## Publishing to the App Store (free)
 
 - [ ] Create the app record in App Store Connect to reserve the name. If "Two Cents" is taken, use something like "Two Cents: Couples Budget". Set the price to Free.
