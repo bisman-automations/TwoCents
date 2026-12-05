@@ -207,7 +207,7 @@ jobs:
             python3 scripts/collect_screenshots.py "$RUNNER_TEMP/$size-attachments" "$size" fastlane/screenshots/en-US
             xcrun simctl shutdown "$UDID" || true
           done
-          ls -la fastlane/screenshots/en-US
+          find fastlane/screenshots -type f | sort
 
       - name: Save screenshots
         if: always()

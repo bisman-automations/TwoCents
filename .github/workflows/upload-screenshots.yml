@@ -4,8 +4,8 @@ name: Upload Screenshots
 # Connect, replacing the current set for the version in project.yml. Runs when those
 # files change on main, or on demand.
 #
-# File names decide the slot: fastlane picks the device size from the pixel size, and
-# names containing "iMessage" go to the iMessage app section.
+# fastlane picks the device size from the pixel size. Files in en-US/iMessage/ go to
+# the iMessage app section.
 on:
   push:
     branches: [main]
@@ -34,7 +34,7 @@ jobs:
           VERSION=$(grep -E '^\s+MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Uploading screenshots for version $VERSION:"
-          ls -la fastlane/screenshots/en-US
+          find fastlane/screenshots -type f | sort
 
       - uses: ruby/setup-ruby@v1
         with:

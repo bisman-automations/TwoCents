@@ -7,8 +7,8 @@ Usage: collect_screenshots.py <exported-attachments-dir> <device-label> <output-
 that maps each file to the attachment name given in the UI test ("01-Budget",
 "iMessage-01-Bubbles", ...). Files are saved as JPEG (App Store screenshots can't have
 an alpha channel) and named "<device>-<name>.jpg". fastlane deliver works out the
-display size from the pixel dimensions, and treats names containing "iMessage" as
-iMessage screenshots.
+display size from the pixel dimensions; iMessage screenshots go in an "iMessage"
+subfolder, which deliver uploads to the iMessage app section.
 """
 import json
 import os
@@ -39,7 +39,10 @@ def main():
     for exported, human in attachments(manifest):
         # "01-Budget_0_1A2B....png" -> "01-Budget"
         name = re.split(r"_\d+_", os.path.splitext(human)[0])[0] or os.path.splitext(exported)[0]
-        target = os.path.join(out, f"{device}-{name}.jpg")
+        # fastlane deliver uploads files in an "iMessage" subfolder as iMessage screenshots.
+        folder = os.path.join(out, "iMessage") if "imessage" in name.lower() else out
+        os.makedirs(folder, exist_ok=True)
+        target = os.path.join(folder, f"{device}-{name}.jpg")
         subprocess.run(
             ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "92",
              os.path.join(src, exported), "--out", target],
