@@ -47,7 +47,10 @@ final class PersistenceController: @unchecked Sendable {
     init(inMemory: Bool = false) {
         container = NSPersistentCloudKitContainer(name: "TwoCents", managedObjectModel: BudgetModel.shared)
 
-        let folder = AppConfig.containerURL.appendingPathComponent("Stores", isDirectory: true)
+        // Schema setup mode works in a throwaway folder so it never touches real data.
+        let folder = SchemaSetup.isActive
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("schema-setup-\(UUID().uuidString)", isDirectory: true)
+            : AppConfig.containerURL.appendingPathComponent("Stores", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let privateDescription = NSPersistentStoreDescription(url: folder.appendingPathComponent("private.sqlite"))
@@ -249,11 +252,23 @@ final class PersistenceController: @unchecked Sendable {
     }
 
     #if DEBUG
-    /// Pushes every record type to the CloudKit Development environment.
-    /// Run once after changing the model, then deploy the schema to Production in the
-    /// CloudKit Console before shipping.
-    func initializeCloudKitSchema() throws {
+    /// Pushes every record type to the CloudKit Development environment, including the
+    /// system `cloudkit.share` type that only appears once a share has been saved.
+    /// Run after changing the model (or use scripts/setup-cloudkit-schema.sh), then
+    /// deploy the schema to Production in the CloudKit Console before shipping.
+    @MainActor
+    func initializeCloudKitSchema() async throws {
         try container.initializeCloudKitSchema(options: [])
+
+        // Save a temporary share so cloudkit.share exists in the Development schema,
+        // then delete its zone and the temporary household again.
+        guard let privateStore else { throw CocoaError(.persistentStoreOpen) }
+        _ = await waitForSetup(timeout: 60)
+        let context = container.viewContext
+        let temporary = BudgetStore.makeHousehold(name: "Schema setup (temporary)", in: context, store: privateStore)
+        try context.save()
+        let (_, share, _) = try await container.share([temporary], to: nil)
+        try await container.purgeObjectsAndRecordsInZone(with: share.recordID.zoneID, in: privateStore)
     }
     #endif
 }

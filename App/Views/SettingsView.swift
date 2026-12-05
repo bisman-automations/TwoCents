@@ -70,8 +70,10 @@ struct SettingsView: View {
                 #if DEBUG
                 Section("Developer") {
                     Button("Initialize CloudKit Schema") {
-                        do { try persistence.initializeCloudKitSchema() }
-                        catch { errorMessage = error.localizedDescription }
+                        Task {
+                            do { try await persistence.initializeCloudKitSchema() }
+                            catch { errorMessage = PersistenceController.describe(error) }
+                        }
                     }
                 }
                 #endif

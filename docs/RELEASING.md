@@ -26,12 +26,17 @@ Under **Settings → Environments → New environment**, create one named `app-s
 
 ### 4. CloudKit production schema
 
-TestFlight and App Store builds use the **Production** CloudKit environment.
+TestFlight and App Store builds use the **Production** CloudKit environment, which only has record types that were deployed from Development. That includes the system `cloudkit.share` type, which Development only gets once a share has been saved. Without it, inviting a spouse fails with *"Cannot create new type cloudkit.share in production schema"*.
 
-1. Run a Debug build on a device and tap **Settings → Developer → Initialize CloudKit Schema**.
-2. In the [CloudKit Console](https://icloud.developer.apple.com), open the container and choose **Deploy Schema Changes…** to push it to Production.
+1. Connect your iPhone to your Mac, unlock it, and run:
+   ```sh
+   TEAM_ID=YOUR_TEAM_ID scripts/setup-cloudkit-schema.sh
+   ```
+   This builds and installs a Debug copy and launches it in schema setup mode. That mode uses a throwaway store, creates every record type plus a temporary share, then cleans up. The script then opens the CloudKit Console.
+2. In the console, go to **Development → Deploy Schema Changes… → Deploy**.
+3. Reinstall Two Cents from TestFlight, since the script replaced it with the Debug copy.
 
-Do this again whenever the data model changes.
+Do this again whenever the data model changes. A Debug build's **Settings → Developer → Initialize CloudKit Schema** does the same thing from inside the app.
 
 ## Shipping a version
 
