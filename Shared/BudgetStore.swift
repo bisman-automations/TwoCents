@@ -278,7 +278,8 @@ enum BudgetStore {
         var rows = categories.map {
             CategorySummary(id: $0.id ?? UUID(), name: $0.displayName, emoji: $0.displayEmoji,
                             limitCents: $0.monthlyLimitCents,
-                            spentCents: spentByCategory[$0.objectID] ?? 0)
+                            spentCents: spentByCategory[$0.objectID] ?? 0,
+                            carryCents: $0.rolloverEnabled ? carry(for: $0, before: month) : 0)
         }
         if uncategorized > 0 {
             rows.append(CategorySummary(id: UUID(), name: "Uncategorized", emoji: "❔",
@@ -289,12 +290,40 @@ enum BudgetStore {
                             overallLimitCents: household?.overallBudgetCents)
     }
 
+    /// How much a rollover category carries into `month`: for each earlier month (up to a
+    /// year back, starting with its first expense), the limit minus what was spent, added up.
+    static func carry(for category: BudgetCategory, before month: Date) -> Int64 {
+        guard category.rolloverEnabled else { return 0 }
+        let calendar = Calendar.current
+        let monthStart = monthInterval(for: month).start
+        guard let earliestAllowed = calendar.date(byAdding: .month, value: -12, to: monthStart) else { return 0 }
+
+        let request = Expense.request()
+        request.predicate = NSPredicate(format: "category == %@ AND date >= %@ AND date < %@",
+                                        category, earliestAllowed as NSDate, monthStart as NSDate)
+        let expenses = (try? context.fetch(request)) ?? []
+        guard let firstDate = expenses.compactMap(\.date).min() else { return 0 }
+
+        var spentByMonth: [Date: Int64] = [:]
+        for expense in expenses {
+            guard let date = expense.date else { continue }
+            spentByMonth[monthInterval(for: date).start, default: 0] += expense.amountCents
+        }
+        var carry: Int64 = 0
+        var cursor = monthInterval(for: firstDate).start
+        while cursor < monthStart {
+            carry += category.monthlyLimitCents - (spentByMonth[cursor] ?? 0)
+            cursor = calendar.date(byAdding: .month, value: 1, to: cursor) ?? monthStart
+        }
+        return carry
+    }
+
     static func remaining(in category: BudgetCategory, month: Date = .now) -> Int64 {
         guard let household = category.household else { return 0 }
         let spent = expenses(in: household, month: month)
             .filter { $0.category == category }
             .reduce(0) { $0 + $1.amountCents }
-        return category.monthlyLimitCents - spent
+        return category.monthlyLimitCents + carry(for: category, before: month) - spent
     }
 
     // MARK: Saving

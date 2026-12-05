@@ -89,6 +89,9 @@ private struct MonthBudgetList: View {
                     }
                 }
             }
+            if Calendar.current.isDate(month, equalTo: .now, toGranularity: .month) {
+                UpcomingBillsSection(household: household)
+            }
         }
     }
 
@@ -151,7 +154,7 @@ struct CategoryRow: View {
                 HStack {
                     Text(row.name).font(.body.weight(.medium))
                     Spacer()
-                    if row.limitCents > 0 {
+                    if row.limitCents > 0 || row.carryCents != 0 {
                         Text(row.isOver
                              ? "\(Money.format(-row.remainingCents, showCents: false)) over"
                              : "\(Money.format(row.remainingCents, showCents: false)) left")
@@ -162,10 +165,12 @@ struct CategoryRow: View {
                             .font(.subheadline.weight(.semibold))
                     }
                 }
-                if row.limitCents > 0 {
+                if row.limitCents > 0 || row.carryCents != 0 {
                     ProgressView(value: row.progress)
                         .tint(row.isOver ? .red : (row.progress > 0.85 ? .orange : .accentColor))
-                    Text("\(Money.format(row.spentCents, showCents: false)) of \(Money.format(row.limitCents, showCents: false))")
+                    Text(row.carryCents == 0
+                         ? "\(Money.format(row.spentCents, showCents: false)) of \(Money.format(row.limitCents, showCents: false))"
+                         : "\(Money.format(row.spentCents, showCents: false)) of \(Money.format(row.availableCents, showCents: false)) · \(row.carryCents > 0 ? "+" : "−")\(Money.format(abs(row.carryCents), showCents: false)) rolled over")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

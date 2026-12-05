@@ -8,12 +8,16 @@ struct CategorySummary: Identifiable, Codable, Hashable, Sendable {
     var emoji: String
     var limitCents: Int64
     var spentCents: Int64
+    /// Rolled over from earlier months: positive if money was left, negative if overspent.
+    var carryCents: Int64 = 0
 
-    var remainingCents: Int64 { limitCents - spentCents }
-    var isOver: Bool { limitCents > 0 && spentCents > limitCents }
+    /// This month's limit plus anything rolled over.
+    var availableCents: Int64 { limitCents + carryCents }
+    var remainingCents: Int64 { availableCents - spentCents }
+    var isOver: Bool { (limitCents > 0 || carryCents != 0) && spentCents > availableCents }
     var progress: Double {
-        guard limitCents > 0 else { return spentCents > 0 ? 1 : 0 }
-        return min(Double(spentCents) / Double(limitCents), 1)
+        guard availableCents > 0 else { return spentCents > 0 ? 1 : 0 }
+        return min(Double(spentCents) / Double(availableCents), 1)
     }
 }
 
@@ -29,7 +33,9 @@ struct MonthSummary: Codable, Hashable, Sendable {
     var overallLimitCents: Int64? = nil
 
     var categoryLimitCents: Int64 { categories.reduce(0) { $0 + $1.limitCents } }
-    var totalLimitCents: Int64 { overallLimitCents ?? categoryLimitCents }
+    var totalCarryCents: Int64 { categories.reduce(0) { $0 + $1.carryCents } }
+    /// The month's budget (overall amount or category total) plus rolled-over money.
+    var totalLimitCents: Int64 { (overallLimitCents ?? categoryLimitCents) + totalCarryCents }
     /// Overall budget not assigned to any category (negative if categories add up to more).
     var unassignedCents: Int64? { overallLimitCents.map { $0 - categoryLimitCents } }
     var totalSpentCents: Int64 { categories.reduce(0) { $0 + $1.spentCents } }

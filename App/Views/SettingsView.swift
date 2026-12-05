@@ -45,6 +45,7 @@ struct SettingsView: View {
 
                 Section("Budget") {
                     NavigationLink("Categories & Limits") { CategoryListView(household: household) }
+                    NavigationLink("Recurring Bills") { RecurringBillsView(household: household) }
                     NavigationLink("Budgets") { BudgetsListView() }
                 }
 
@@ -239,6 +240,10 @@ struct CategoryListView: View {
                         HStack {
                             Text(category.displayEmoji)
                             Text(category.displayName).foregroundStyle(.primary)
+                            if category.rolloverEnabled {
+                                Image(systemName: "arrow.uturn.forward").font(.caption).foregroundStyle(.secondary)
+                                    .accessibilityLabel("Rolls over")
+                            }
                             Spacer()
                             Text(Money.format(category.monthlyLimitCents, showCents: false))
                                 .foregroundStyle(.secondary).monospacedDigit()
@@ -302,14 +307,22 @@ struct CategoryEditorView: View {
     @State private var name = ""
     @State private var emoji = ""
     @State private var limit = ""
+    @State private var rollover = false
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Emoji", text: $emoji)
-                    .onChange(of: emoji) { _, value in if value.count > 1 { emoji = String(value.suffix(1)) } }
-                TextField("Name", text: $name)
-                TextField("Monthly limit", text: $limit).keyboardType(.decimalPad)
+                Section {
+                    TextField("Emoji", text: $emoji)
+                        .onChange(of: emoji) { _, value in if value.count > 1 { emoji = String(value.suffix(1)) } }
+                    TextField("Name", text: $name)
+                    TextField("Monthly limit", text: $limit).keyboardType(.decimalPad)
+                }
+                Section {
+                    Toggle("Roll over unspent money", isOn: $rollover)
+                } footer: {
+                    Text("What's left at the end of the month is added to next month's limit, and overspending comes out of it. Good for things you save up for, like car repairs or Christmas.")
+                }
             }
             .navigationTitle(category == nil ? "New Category" : "Edit Category")
             .navigationBarTitleDisplayMode(.inline)
@@ -324,6 +337,7 @@ struct CategoryEditorView: View {
                     name = category.displayName
                     emoji = category.emoji ?? ""
                     limit = Money.plain(category.monthlyLimitCents)
+                    rollover = category.rolloverEnabled
                 }
             }
         }
@@ -335,10 +349,12 @@ struct CategoryEditorView: View {
             category.name = name
             category.emoji = emoji
             category.monthlyLimitCents = cents
+            category.rolloverEnabled = rollover
             try? BudgetStore.save()
-        } else {
-            _ = try? BudgetStore.addCategory(name: name, emoji: emoji.isEmpty ? "💵" : emoji,
-                                             limitCents: cents, to: household)
+        } else if let created = try? BudgetStore.addCategory(name: name, emoji: emoji.isEmpty ? "💵" : emoji,
+                                                             limitCents: cents, to: household) {
+            created.rolloverEnabled = rollover
+            try? BudgetStore.save()
         }
         BudgetShortcuts.updateAppShortcutParameters()
         dismiss()

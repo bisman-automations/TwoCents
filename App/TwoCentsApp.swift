@@ -26,6 +26,7 @@ struct TwoCentsApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                RecurringBills.postDue()
                 BudgetStore.refreshSnapshot()
                 BudgetShortcuts.updateAppShortcutParameters()
             }
