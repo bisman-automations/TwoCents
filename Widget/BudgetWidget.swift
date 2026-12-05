@@ -1,5 +1,8 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
+
+private let addExpenseURL = URL(string: "twocents://add")!
 
 struct BudgetEntry: TimelineEntry {
     let date: Date
@@ -51,8 +54,10 @@ struct BudgetWidgetView: View {
                 }
             case .systemMedium, .systemLarge:
                 MediumView(summary: summary, rows: family == .systemLarge ? 8 : 3)
+                    .overlay(alignment: .topTrailing) { AddButton() }
             default:
                 SmallView(summary: summary)
+                    .overlay(alignment: .topTrailing) { AddButton() }
             }
         } else {
             VStack(spacing: 6) {
@@ -60,6 +65,19 @@ struct BudgetWidgetView: View {
                 Text("Open Two Cents to set up your budget").font(.caption).multilineTextAlignment(.center)
             }
         }
+    }
+}
+
+/// Tapping "+" opens Two Cents straight to the Add Expense sheet.
+private struct AddButton: View {
+    var body: some View {
+        Link(destination: addExpenseURL) {
+            Image(systemName: "plus.circle.fill")
+                .font(.title2)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.tint)
+        }
+        .accessibilityLabel("Log expense")
     }
 }
 
@@ -135,10 +153,24 @@ struct BudgetWidget: Widget {
     }
 }
 
+/// Control Center / Lock Screen / Action button control that opens Add Expense.
+struct QuickLogControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "QuickLogControl") {
+            ControlWidgetButton(action: OpenAddExpenseIntent()) {
+                Label("Log Expense", systemImage: "dollarsign.circle.fill")
+            }
+        }
+        .displayName("Log Expense")
+        .description("Open Two Cents ready to log an expense.")
+    }
+}
+
 @main
 struct TwoCentsWidgetBundle: WidgetBundle {
     var body: some Widget {
         BudgetWidget()
+        QuickLogControl()
     }
 }
 

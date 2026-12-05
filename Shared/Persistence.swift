@@ -170,6 +170,16 @@ final class PersistenceController: @unchecked Sendable {
         lastHistoryToken = lastToken
 
         let foreign = transactions.filter { $0.author != AppConfig.processAuthor }
+        // Expenses that just arrived from iCloud (logged on another device).
+        var arrived: [NSManagedObjectID] = []
+        context.performAndWait {
+            for transaction in foreign where (transaction.author ?? "").contains("CloudKit") {
+                for change in transaction.changes ?? [] where change.changeType == .insert
+                    && change.changedObjectID.entity.name == "Expense" {
+                    arrived.append(change.changedObjectID)
+                }
+            }
+        }
         let viewContext = container.viewContext
         viewContext.perform {
             for transaction in foreign {
@@ -178,6 +188,7 @@ final class PersistenceController: @unchecked Sendable {
         }
         Task { @MainActor in
             BudgetStore.refreshSnapshot()
+            BudgetNotifier.expensesArrived(arrived)
             NotificationCenter.default.post(name: .budgetDataChanged, object: nil)
         }
     }

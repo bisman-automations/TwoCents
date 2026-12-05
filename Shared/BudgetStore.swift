@@ -338,6 +338,7 @@ enum BudgetStore {
     static func refreshSnapshot() {
         guard let household = currentHousehold() else { return }
         SnapshotStore.write(summary(for: household))
+        BudgetNotifier.checkCategoryAlerts()
     }
 }
 

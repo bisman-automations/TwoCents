@@ -6,6 +6,18 @@ import CoreData
 final class AppRouter: ObservableObject {
     static let shared = AppRouter()
     @Published var showAddExpense = false
+    private var observer: NSObjectProtocol?
+
+    init() {
+        observer = NotificationCenter.default.addObserver(forName: .quickAddRequested, object: nil, queue: .main) { _ in
+            Task { @MainActor in AppRouter.shared.checkPendingQuickAdd() }
+        }
+    }
+
+    /// The Control Center control and Shortcuts set a flag, then open the app.
+    func checkPendingQuickAdd() {
+        if AppConfig.consumePendingQuickAdd() { showAddExpense = true }
+    }
 
     /// twocents://add opens the Add Expense sheet; a file URL (a CSV shared to the app)
     /// opens the import preview.
@@ -107,6 +119,7 @@ struct MainTabView: View {
         .onChange(of: router.showAddExpense, initial: true) { _, show in
             if show { showingAdd = true; router.showAddExpense = false }
         }
+        .task { await BudgetNotifier.requestAuthorizationIfNeeded() }
     }
 }
 

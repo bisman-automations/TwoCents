@@ -74,7 +74,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         UISupportedInterfaceOrientations~iphone: [UIInterfaceOrientationPortrait]
-        UIBackgroundModes: [remote-notification]
+        UIBackgroundModes: [remote-notification, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [$(APP_BUNDLE_ID).refresh]
         CKSharingSupported: true
         CFBundleURLTypes:
           - CFBundleURLName: $(APP_BUNDLE_ID)
@@ -139,6 +140,7 @@ targets:
       - Shared/AppConfig.swift
       - Shared/Money.swift
       - Shared/Snapshot.swift
+      - Shared/QuickLogIntent.swift
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
     settings:
