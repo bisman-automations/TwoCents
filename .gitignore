@@ -13,3 +13,7 @@ DerivedData/
 build/
 *.xcuserstate
 .DS_Store
+Mac/Info.plist
+Mac/*.entitlements
+Watch/Info.plist
+Watch/*.entitlements

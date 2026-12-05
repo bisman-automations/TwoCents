@@ -1,7 +1,8 @@
 name: CI
 
-# Compiles the app, the Messages extension, the widget and the UI tests for the
-# simulator on every push and pull request. No signing, no secrets.
+# Compiles the iPhone app (with its Messages extension, widget and embedded Apple
+# Watch app), the UI tests and the Mac app on every push and pull request.
+# No signing, no secrets.
 on:
   push:
     branches: [main]
@@ -35,3 +36,15 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify --renderer github-actions || exit 1
+
+      - name: Build Mac app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project TwoCents.xcodeproj \
+            -scheme TwoCentsMac \
+            -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify --renderer github-actions || exit 1
+

@@ -20,7 +20,11 @@ enum BudgetNotifier {
     }
 
     private static var defaults: UserDefaults { AppConfig.sharedDefaults }
-    private static var isMainApp: Bool { AppConfig.processAuthor == "app" && !ScreenshotMode.isActive }
+    /// The iPhone app and the Mac app send notifications; extensions and the watch don't
+    /// (the watch shows the iPhone's notifications).
+    private static var isMainApp: Bool {
+        ["app", "mac"].contains(AppConfig.processAuthor) && !ScreenshotMode.isActive
+    }
 
     static func isEnabled(_ kind: Kind) -> Bool {
         defaults.object(forKey: "notify.\(kind.rawValue)") as? Bool ?? true

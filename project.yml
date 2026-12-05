@@ -21,6 +21,8 @@ settings:
 options:
   deploymentTarget:
     iOS: "27.0"
+    macOS: "15.0"
+    watchOS: "11.0"
   createIntermediateGroups: true
 
 schemes:
@@ -34,6 +36,14 @@ schemes:
       config: Debug
       targets:
         - TwoCentsUITests
+    archive:
+      config: Release
+  TwoCentsMac:
+    build:
+      targets:
+        TwoCentsMac: all
+    run:
+      config: Debug
     archive:
       config: Release
 
@@ -97,6 +107,12 @@ targets:
     dependencies:
       - target: TwoCentsMessages
       - target: TwoCentsWidget
+      # Watch app, embedded in the iPhone app and installed from it
+      - target: TwoCentsWatch
+        embed: true
+        copy:
+          destination: productsDirectory
+          subpath: $(CONTENTS_FOLDER_PATH)/Watch
 
   TwoCentsMessages:
     type: app-extension.messages
@@ -176,3 +192,86 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
     dependencies:
       - target: TwoCents
+
+  # ── Apple Watch ─────────────────────────────────────────────────────────────
+  TwoCentsWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - Watch
+      - Shared
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: Resources/WatchAssets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watchkitapp
+        PRODUCT_NAME: Two Cents
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Two Cents
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: $(APP_BUNDLE_ID)
+        CloudContainerID: $(ICLOUD_CONTAINER_ID)
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: Watch/TwoCentsWatch.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.developer.icloud-container-identifiers: [$(ICLOUD_CONTAINER_ID)]
+
+  # ── macOS ───────────────────────────────────────────────────────────────────
+  TwoCentsMac:
+    type: application
+    platform: macOS
+    sources:
+      - Mac
+      - Shared
+      - App/ShareAcceptance.swift
+      - App/Views/ImportView.swift
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: Resources/MacAssets.xcassets
+    settings:
+      base:
+        # Same bundle ID as the iPhone app: one App Store listing (universal purchase)
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        PRODUCT_NAME: Two Cents
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Two Cents
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.finance
+        ITSAppUsesNonExemptEncryption: false
+        CKSharingSupported: true
+        AppGroupID: $(APP_GROUP_ID)
+        CloudContainerID: $(ICLOUD_CONTAINER_ID)
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: CSV File
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.comma-separated-values-text]
+    entitlements:
+      path: Mac/TwoCentsMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-only: true
+        com.apple.developer.aps-environment: development
+        com.apple.developer.icloud-services: [CloudKit]
+        com.apple.developer.icloud-container-identifiers: [$(ICLOUD_CONTAINER_ID)]
+        com.apple.security.application-groups: [$(APP_GROUP_ID)]
+

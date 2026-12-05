@@ -1,0 +1,575 @@
+import SwiftUI
+import CoreData
+import Charts
+import UniformTypeIdentifiers
+
+// MARK: - Root
+
+struct MacRootView: View {
+    @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)])
+    private var households: FetchedResults<Household>
+    @AppStorage(AppConfig.spenderNameKey, store: AppConfig.sharedDefaults) private var spenderName = ""
+    @AppStorage(AppConfig.selectedHouseholdKey, store: AppConfig.sharedDefaults) private var selectedHousehold = ""
+    @ObservedObject private var importer = ImportCoordinator.shared
+    @ObservedObject private var joining = ShareAcceptance.shared
+    @ObservedObject private var router = MacRouter.shared
+
+    var body: some View {
+        let household = BudgetStore.preferredHousehold(from: Array(households))
+        Group {
+            if spenderName.isEmpty {
+                MacNameSetup()
+            } else if let household {
+                MacMainView(household: household)
+            } else {
+                MacWelcome()
+            }
+        }
+        .fileImporter(isPresented: $router.showFileImporter,
+                      allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
+            if case .success(let url) = result { importer.open(url) }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first(where: { $0.isFileURL }) else { return false }
+            importer.open(url)
+            return true
+        }
+        .sheet(item: $importer.pending) { pending in
+            if let household {
+                ImportPreviewView(pending: pending, household: household)
+                    .frame(minWidth: 560, minHeight: 600)
+            }
+        }
+        .alert("Couldn't read that file", isPresented: Binding(
+            get: { importer.errorMessage != nil }, set: { if !$0 { importer.errorMessage = nil } }
+        )) {
+            Button("OK") { importer.errorMessage = nil }
+        } message: { Text(importer.errorMessage ?? "") }
+        .overlay(alignment: .top) {
+            if case .joining(let title) = joining.phase {
+                Label("Joining “\(title)”…", systemImage: "icloud.and.arrow.down")
+                    .padding(10).background(.regularMaterial, in: Capsule()).padding(.top, 8)
+            }
+        }
+    }
+}
+
+private struct MacNameSetup: View {
+    @State private var name = ""
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "person.2.circle.fill").font(.system(size: 56)).foregroundStyle(.tint)
+            Text("What's your name?").font(.title.bold())
+            Text("It shows next to the expenses you log. Use the same name as on your iPhone.")
+                .foregroundStyle(.secondary)
+            TextField("Your first name", text: $name)
+                .textFieldStyle(.roundedBorder).frame(width: 260)
+                .onSubmit(save)
+            Button("Continue", action: save).buttonStyle(.borderedProminent)
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .padding(40)
+    }
+
+    private func save() {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        if !trimmed.isEmpty { AppConfig.spenderName = trimmed }
+    }
+}
+
+private struct MacWelcome: View {
+    var body: some View {
+        ContentUnavailableView {
+            Label("Waiting for your budget", systemImage: "icloud.and.arrow.down")
+        } description: {
+            Text("Set up Two Cents on your iPhone first. Your budget appears here through iCloud a moment later. If your spouse invited you, open their invite link on this Mac.")
+        } actions: {
+            Button("Create a Budget Here") { _ = try? BudgetStore.createHousehold(name: "Our Budget") }
+        }
+    }
+}
+
+// MARK: - Main window
+
+private enum MacSection: String, CaseIterable, Identifiable {
+    case budget = "Budget", activity = "Activity", people = "People", bills = "Recurring Bills", categories = "Categories"
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .budget: "chart.pie.fill"
+        case .activity: "list.bullet.rectangle"
+        case .people: "person.2.fill"
+        case .bills: "repeat"
+        case .categories: "square.grid.2x2"
+        }
+    }
+}
+
+private struct MacMainView: View {
+    @ObservedObject var household: Household
+    @ObservedObject private var router = MacRouter.shared
+    @State private var section: MacSection? = .budget
+    @State private var month = Date.now
+
+    var body: some View {
+        NavigationSplitView {
+            List(MacSection.allCases, selection: $section) { item in
+                Label(item.rawValue, systemImage: item.icon).tag(item)
+            }
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
+            .safeAreaInset(edge: .bottom) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(household.displayName).font(.headline)
+                    Text("Drop a bank or Apple Card CSV anywhere to import it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding()
+            }
+        } detail: {
+            switch section ?? .budget {
+            case .budget: MacBudgetView(household: household, month: $month)
+            case .activity: MacActivityView(household: household)
+            case .people: MacPeopleView(household: household, month: $month)
+            case .bills: MacBillsView(household: household)
+            case .categories: MacCategoriesView(household: household)
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup {
+                Button { router.showFileImporter = true } label: { Label("Import", systemImage: "square.and.arrow.down") }
+                Button { router.showAddExpense = true } label: { Label("New Expense", systemImage: "plus") }
+            }
+        }
+        .sheet(isPresented: $router.showAddExpense) { MacExpenseEditor(household: household, expense: nil) }
+    }
+}
+
+private struct MonthStepper: View {
+    @Binding var month: Date
+
+    var body: some View {
+        HStack {
+            Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+            Text(month.formatted(.dateTime.month(.wide).year())).font(.headline).frame(minWidth: 140)
+            Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                .disabled(Calendar.current.isDate(month, equalTo: .now, toGranularity: .month))
+        }
+        .buttonStyle(.borderless)
+    }
+
+    private func shift(_ months: Int) {
+        month = Calendar.current.date(byAdding: .month, value: months, to: month) ?? month
+    }
+}
+
+// MARK: - Budget
+
+private struct MacBudgetView: View {
+    let household: Household
+    @Binding var month: Date
+    @FetchRequest private var expenses: FetchedResults<Expense>
+    @FetchRequest private var categories: FetchedResults<BudgetCategory>
+
+    init(household: Household, month: Binding<Date>) {
+        self.household = household
+        _month = month
+        let interval = BudgetStore.monthInterval(for: month.wrappedValue)
+        _expenses = FetchRequest(sortDescriptors: [],
+                                 predicate: NSPredicate(format: "household == %@ AND date >= %@ AND date < %@",
+                                                        household, interval.start as NSDate, interval.end as NSDate))
+        _categories = FetchRequest(sortDescriptors: [NSSortDescriptor(key: "sortOrder", ascending: true)],
+                                   predicate: NSPredicate(format: "household == %@ AND isArchived == NO AND name != %@",
+                                                          household, Household.overallBudgetMarker))
+    }
+
+    var body: some View {
+        let summary = BudgetStore.summary(month: month, household: household,
+                                          categories: Array(categories), expenses: Array(expenses))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack {
+                    MonthStepper(month: $month)
+                    Spacer()
+                }
+                HStack(alignment: .top, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(summary.totalRemainingCents >= 0 ? "Left in \(month.formatted(.dateTime.month(.wide)))" : "Over budget")
+                            .foregroundStyle(.secondary)
+                        Text(Money.format(abs(summary.totalRemainingCents), showCents: false))
+                            .font(.system(size: 44, weight: .bold, design: .rounded))
+                            .foregroundStyle(summary.totalRemainingCents < 0 ? .red : .primary)
+                        ProgressView(value: summary.progress).tint(summary.totalRemainingCents < 0 ? .red : .accentColor)
+                        Text("\(Money.format(summary.totalSpentCents)) spent of \(Money.format(summary.totalLimitCents))")
+                            .font(.callout).foregroundStyle(.secondary)
+                        if let unassigned = summary.unassignedCents, unassigned > 0 {
+                            Text("\(Money.format(unassigned, showCents: false)) not assigned to a category")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 360, alignment: .leading)
+                    .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16))
+
+                    if Calendar.current.isDate(month, equalTo: .now, toGranularity: .month) {
+                        let upcoming = RecurringBills.upcoming(in: household)
+                        if !upcoming.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Coming Up").font(.headline)
+                                ForEach(upcoming) { bill in
+                                    HStack {
+                                        Text(bill.displayName)
+                                        Spacer()
+                                        Text(RecurringBills.dueDate(for: bill).formatted(.dateTime.month(.abbreviated).day()))
+                                            .foregroundStyle(.secondary)
+                                        Text(Money.format(bill.amountCents)).monospacedDigit()
+                                    }
+                                    .font(.callout)
+                                }
+                            }
+                            .padding(20)
+                            .frame(maxWidth: 360, alignment: .leading)
+                            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16))
+                        }
+                    }
+                }
+
+                Text("Categories").font(.title3.bold())
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 16)], spacing: 16) {
+                    ForEach(summary.categories) { row in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("\(row.emoji) \(row.name)").font(.headline)
+                                Spacer()
+                                Text(row.isOver ? "\(Money.format(-row.remainingCents, showCents: false)) over"
+                                                : "\(Money.format(row.remainingCents, showCents: false)) left")
+                                    .foregroundStyle(row.isOver ? .red : .primary)
+                            }
+                            ProgressView(value: row.progress)
+                                .tint(row.isOver ? .red : (row.progress > 0.85 ? .orange : .accentColor))
+                            Text(row.carryCents == 0
+                                 ? "\(Money.format(row.spentCents, showCents: false)) of \(Money.format(row.limitCents, showCents: false))"
+                                 : "\(Money.format(row.spentCents, showCents: false)) of \(Money.format(row.availableCents, showCents: false)) · includes \(Money.format(row.carryCents, showCents: false)) rolled over")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(16)
+                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+            }
+            .padding(24)
+        }
+        .navigationTitle(household.displayName)
+    }
+}
+
+// MARK: - Activity
+
+private struct MacActivityView: View {
+    let household: Household
+    @FetchRequest private var expenses: FetchedResults<Expense>
+    @State private var selection = Set<Expense.ID>()
+    @State private var editing: Expense?
+    @State private var search = ""
+
+    init(household: Household) {
+        self.household = household
+        _expenses = FetchRequest(sortDescriptors: [NSSortDescriptor(key: "date", ascending: false)],
+                                 predicate: NSPredicate(format: "household == %@", household))
+    }
+
+    private var filtered: [Expense] {
+        guard !search.isEmpty else { return Array(expenses) }
+        return expenses.filter {
+            ($0.merchant ?? "").localizedCaseInsensitiveContains(search)
+                || ($0.category?.displayName ?? "").localizedCaseInsensitiveContains(search)
+                || ($0.spenderName ?? "").localizedCaseInsensitiveContains(search)
+        }
+    }
+
+    var body: some View {
+        Table(filtered, selection: $selection) {
+            TableColumn("Date") { Text(($0.date ?? .now).formatted(date: .abbreviated, time: .omitted)) }
+                .width(min: 90, ideal: 110)
+            TableColumn("Merchant") { Text($0.title) }
+            TableColumn("Category") { e in Text(e.category.map { "\($0.displayEmoji) \($0.displayName)" } ?? "—") }
+            TableColumn("Who") { Text($0.spenderName ?? "") }.width(min: 70, ideal: 90)
+            TableColumn("Source") { Label($0.expenseSource.label, systemImage: $0.expenseSource.systemImage) }
+                .width(min: 80, ideal: 100)
+            TableColumn("Amount") { Text(Money.format($0.amountCents)).monospacedDigit() }
+                .width(min: 80, ideal: 100)
+        }
+        .contextMenu(forSelectionType: Expense.ID.self) { ids in
+            let chosen = filtered.filter { ids.contains($0.id) }
+            if chosen.count == 1, let expense = chosen.first {
+                Button("Edit…") { editing = expense }
+            }
+            Button("Delete", role: .destructive) {
+                chosen.forEach { BudgetStore.context.delete($0) }
+                try? BudgetStore.save()
+            }
+        } primaryAction: { ids in
+            editing = filtered.first { ids.contains($0.id) }
+        }
+        .searchable(text: $search, prompt: "Search merchant, category or person")
+        .navigationTitle("Activity")
+        .sheet(item: $editing) { MacExpenseEditor(household: household, expense: $0) }
+    }
+}
+
+// MARK: - People
+
+private struct MacPeopleView: View {
+    let household: Household
+    @Binding var month: Date
+
+    var body: some View {
+        let expenses = BudgetStore.expenses(in: household, month: month)
+        let bySpender = Dictionary(grouping: expenses) { $0.spenderName ?? "Someone" }
+            .mapValues { $0.reduce(0) { $0 + $1.amountCents } }
+            .sorted { $0.value > $1.value }
+        let total = max(bySpender.reduce(0) { $0 + $1.value }, 1)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                MonthStepper(month: $month)
+                Chart(expenses, id: \.objectID) { expense in
+                    BarMark(x: .value("Amount", Double(expense.amountCents) / 100),
+                            y: .value("Who", expense.spenderName ?? "Someone"))
+                        .foregroundStyle(by: .value("Category", expense.category?.displayName ?? "Other"))
+                }
+                .frame(height: max(CGFloat(bySpender.count) * 60, 120))
+                ForEach(bySpender, id: \.key) { name, cents in
+                    HStack {
+                        Text(name).font(.headline)
+                        Spacer()
+                        Text(Money.format(cents)).monospacedDigit()
+                        Text("\(Int(Double(cents) / Double(total) * 100))%").foregroundStyle(.secondary).frame(width: 44)
+                    }
+                }
+            }
+            .padding(24)
+        }
+        .navigationTitle("Who Spent")
+    }
+}
+
+// MARK: - Bills
+
+private struct MacBillsView: View {
+    let household: Household
+    @FetchRequest private var bills: FetchedResults<RecurringBill>
+    @State private var editing: RecurringBill?
+    @State private var adding = false
+
+    init(household: Household) {
+        self.household = household
+        _bills = FetchRequest(sortDescriptors: [NSSortDescriptor(key: "dayOfMonth", ascending: true)],
+                              predicate: NSPredicate(format: "household == %@", household))
+    }
+
+    var body: some View {
+        List(bills) { bill in
+            Button { editing = bill } label: {
+                HStack {
+                    Text(bill.category?.displayEmoji ?? "🧾")
+                    VStack(alignment: .leading) {
+                        Text(bill.displayName)
+                        Text("Day \(bill.dayOfMonth)\(bill.isActive ? "" : " · Paused")")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(Money.format(bill.amountCents)).monospacedDigit()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .overlay {
+            if bills.isEmpty {
+                ContentUnavailableView("No recurring bills", systemImage: "repeat",
+                                       description: Text("Add bills that are the same every month."))
+            }
+        }
+        .navigationTitle("Recurring Bills")
+        .toolbar { Button { adding = true } label: { Label("Add Bill", systemImage: "plus") } }
+        .sheet(item: $editing) { MacBillEditor(household: household, bill: $0) }
+        .sheet(isPresented: $adding) { MacBillEditor(household: household, bill: nil) }
+    }
+}
+
+private struct MacBillEditor: View {
+    let household: Household
+    let bill: RecurringBill?
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var amount = ""
+    @State private var day = 1
+    @State private var categoryID: UUID?
+    @State private var isActive = true
+
+    var body: some View {
+        Form {
+            TextField("Name", text: $name)
+            TextField("Amount", text: $amount)
+            Picker("Due on day", selection: $day) { ForEach(1...31, id: \.self) { Text("\($0)").tag($0) } }
+            Picker("Category", selection: $categoryID) {
+                Text("None").tag(UUID?.none)
+                ForEach(household.activeCategories) { Text("\($0.displayEmoji) \($0.displayName)").tag($0.id) }
+            }
+            Toggle("Active", isOn: $isActive)
+            HStack {
+                if let bill {
+                    Button("Delete", role: .destructive) {
+                        BudgetStore.context.delete(bill); try? BudgetStore.save(); dismiss()
+                    }
+                }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save", action: save).keyboardShortcut(.defaultAction)
+                    .disabled(name.isEmpty || Money.cents(from: amount) == nil)
+            }
+        }
+        .padding(20).frame(width: 380)
+        .onAppear {
+            guard let bill else { return }
+            name = bill.name ?? ""; amount = Money.plain(bill.amountCents); day = Int(bill.dayOfMonth)
+            categoryID = bill.category?.id; isActive = bill.isActive
+        }
+    }
+
+    private func save() {
+        guard let cents = Money.cents(from: amount) else { return }
+        let category = household.activeCategories.first { $0.id == categoryID }
+        if let bill {
+            RecurringBills.update(bill, name: name, merchant: bill.merchant, amountCents: cents, dayOfMonth: day,
+                                  category: category, spender: bill.spenderName, isActive: isActive)
+            try? BudgetStore.save()
+        } else {
+            _ = try? RecurringBills.add(name: name, merchant: nil, amountCents: cents, dayOfMonth: day,
+                                        category: category, spender: AppConfig.spenderName, to: household)
+        }
+        RecurringBills.postDue()
+        dismiss()
+    }
+}
+
+// MARK: - Categories
+
+private struct MacCategoriesView: View {
+    let household: Household
+    @FetchRequest private var categories: FetchedResults<BudgetCategory>
+    @State private var overall = ""
+    @State private var newName = ""
+
+    init(household: Household) {
+        self.household = household
+        _categories = FetchRequest(sortDescriptors: [NSSortDescriptor(key: "sortOrder", ascending: true)],
+                                   predicate: NSPredicate(format: "household == %@ AND isArchived == NO AND name != %@",
+                                                          household, Household.overallBudgetMarker))
+    }
+
+    var body: some View {
+        Form {
+            Section("Monthly Budget") {
+                TextField("Overall monthly budget (optional)", text: $overall)
+                    .onSubmit { try? BudgetStore.setOverallBudget(Money.cents(from: overall), for: household) }
+                Text("Categories total \(Money.format(categories.reduce(0) { $0 + $1.monthlyLimitCents }, showCents: false)). Leave the overall budget empty to use the category total.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Categories") {
+                ForEach(categories) { category in
+                    MacCategoryRow(category: category)
+                }
+                HStack {
+                    TextField("New category", text: $newName)
+                    Button("Add") {
+                        _ = try? BudgetStore.addCategory(name: newName, emoji: "💵", limitCents: 0, to: household)
+                        newName = ""
+                    }
+                    .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Categories")
+        .onAppear { overall = household.overallBudgetCents.map { Money.plain($0) } ?? "" }
+    }
+}
+
+private struct MacCategoryRow: View {
+    @ObservedObject var category: BudgetCategory
+    @State private var limit = ""
+
+    var body: some View {
+        HStack {
+            Text("\(category.displayEmoji) \(category.displayName)")
+            Spacer()
+            Toggle("Roll over", isOn: Binding(get: { category.rolloverEnabled },
+                                              set: { category.rolloverEnabled = $0; try? BudgetStore.save() }))
+                .toggleStyle(.checkbox)
+            TextField("Limit", text: $limit)
+                .frame(width: 90).multilineTextAlignment(.trailing)
+                .onSubmit {
+                    category.monthlyLimitCents = Money.cents(from: limit) ?? 0
+                    try? BudgetStore.save()
+                }
+        }
+        .onAppear { limit = Money.plain(category.monthlyLimitCents) }
+    }
+}
+
+// MARK: - Expense editor
+
+struct MacExpenseEditor: View {
+    let household: Household
+    let expense: Expense?
+    @Environment(\.dismiss) private var dismiss
+    @State private var amount = ""
+    @State private var merchant = ""
+    @State private var note = ""
+    @State private var date = Date.now
+    @State private var categoryID: UUID?
+
+    var body: some View {
+        Form {
+            TextField("Amount", text: $amount)
+            Picker("Category", selection: $categoryID) {
+                Text("Choose…").tag(UUID?.none)
+                ForEach(household.activeCategories) { Text("\($0.displayEmoji) \($0.displayName)").tag($0.id) }
+            }
+            TextField("Merchant", text: $merchant)
+                .onChange(of: merchant) { _, value in
+                    if expense == nil, categoryID == nil,
+                       let suggestion = BudgetStore.suggestedCategory(forMerchant: value, in: household) {
+                        categoryID = suggestion.id
+                    }
+                }
+            DatePicker("Date", selection: $date, displayedComponents: .date)
+            TextField("Note", text: $note)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(expense == nil ? "Add" : "Save", action: save).keyboardShortcut(.defaultAction)
+                    .disabled(Money.cents(from: amount) == nil || categoryID == nil)
+            }
+        }
+        .padding(20).frame(width: 400)
+        .onAppear {
+            guard let expense else { return }
+            amount = Money.plain(expense.amountCents); merchant = expense.merchant ?? ""
+            note = expense.note ?? ""; date = expense.date ?? .now; categoryID = expense.category?.id
+        }
+    }
+
+    private func save() {
+        guard let cents = Money.cents(from: amount) else { return }
+        let category = household.activeCategories.first { $0.id == categoryID }
+        if let expense {
+            try? BudgetStore.update(expense, amountCents: cents, category: category, merchant: merchant, note: note, date: date)
+        } else {
+            _ = try? BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
+                                            note: note, date: date, source: .app, household: household)
+        }
+        dismiss()
+    }
+}
