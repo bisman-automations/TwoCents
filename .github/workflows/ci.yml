@@ -54,7 +54,13 @@ jobs:
             -destination "id=$UDID" \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             -only-testing:TwoCentsTests \
-            | xcbeautify --renderer github-actions || exit 1
+            | xcbeautify --renderer github-actions || {
+              echo "::group::Crash report"
+              REPORT=$(ls -t ~/Library/Logs/DiagnosticReports/*Two*Cents* 2>/dev/null | head -1)
+              if [ -n "$REPORT" ]; then head -120 "$REPORT"; else echo "No crash report found"; fi
+              echo "::endgroup::"
+              exit 1
+            }
 
       - name: Build Mac app
         run: |
