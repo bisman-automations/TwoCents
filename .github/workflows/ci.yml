@@ -1,7 +1,7 @@
 name: CI
 
-# Compiles the app, the Messages extension and the widget for the simulator on every
-# push and pull request. No signing, no secrets.
+# Compiles the app, the Messages extension, the widget and the UI tests for the
+# simulator on every push and pull request. No signing, no secrets.
 on:
   push:
     branches: [main]
@@ -25,10 +25,10 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
-      - name: Build for simulator
+      - name: Build app and UI tests for simulator
         run: |
           set -o pipefail
-          xcodebuild build \
+          xcodebuild build-for-testing \
             -project TwoCents.xcodeproj \
             -scheme TwoCents \
             -configuration Debug \

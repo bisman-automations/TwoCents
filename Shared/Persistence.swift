@@ -15,7 +15,8 @@ extension Notification.Name {
 }
 
 final class PersistenceController: @unchecked Sendable {
-    static let shared = PersistenceController()
+    /// In screenshot mode the store is in memory, so CI simulators never touch iCloud.
+    static let shared = PersistenceController(inMemory: ScreenshotMode.isActive)
 
     static let preview: PersistenceController = {
         let controller = PersistenceController(inMemory: true)

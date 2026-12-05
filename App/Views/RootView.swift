@@ -10,7 +10,9 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if spenderName.isEmpty {
+            if let scene = ScreenshotMode.scene, scene.hasPrefix("messages") {
+                MessagesScreenshotView(expanded: scene == "messages-expanded")
+            } else if spenderName.isEmpty {
                 NameSetupView()
             } else if let household = BudgetStore.preferredHousehold(from: Array(households)) {
                 MainTabView(household: household)

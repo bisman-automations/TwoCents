@@ -41,9 +41,24 @@ Do this again whenever the data model changes.
 4. After Apple finishes processing, the build shows up in TestFlight. Test it, including sharing between two Apple Accounts.
 5. Go to **Actions → App Store Release → Run workflow** and enter the version, plus the build number if you don't want the latest one. Tick **auto_release** to go live as soon as Apple approves it.
 
-Before the first submission, fill in the store listing in App Store Connect:
+## Screenshots
+
+Every TestFlight run also runs a **screenshots** job. It launches the app in screenshot mode (an in-memory budget with demo data, no iCloud) on the newest iPhone Pro and Pro Max simulators. `UITests/ScreenshotTests.swift` captures:
+
+- **App:** Budget, Activity, People, Add Expense
+- **iMessage:** the real Two Cents Messages views shown inside a Messages-style conversation
+
+The images are attached to the workflow run as **app-store-screenshots-X.Y.Z**, then uploaded to App Store Connect with `fastlane upload_screenshots`, replacing the previous set. That job is allowed to fail without failing the TestFlight run. If the upload step fails (for example, fastlane doesn't support a new screen size yet), download the artifact and drag the images into App Store Connect.
+
+To change the demo data, edit `Shared/ScreenshotMode.swift`. To change which screens are captured, edit `UITests/ScreenshotTests.swift`.
+
+Two Cents is iPhone-only (`TARGETED_DEVICE_FAMILY = 1`), so no iPad screenshots are needed. Adding iPad later is allowed, but removing it after release isn't.
+
+## Before the first submission
+
+Fill in the store listing in App Store Connect:
 
 - Description, keywords and support URL
-- Screenshots for the app *and* the iMessage app
+- Check the uploaded screenshots for the app *and* the iMessage app
 - Review notes: sharing needs two Apple Accounts, and Apple Pay logging is a Shortcuts automation the user sets up
 - The EU trader status declaration under Business, needed to distribute in the EU

@@ -9,6 +9,9 @@ struct TwoCentsApp: App {
     init() {
         AppConfig.processAuthor = "app"
         _ = PersistenceController.shared
+        if ScreenshotMode.isActive {
+            MainActor.assumeIsolated { ScreenshotMode.seed() }
+        }
     }
 
     var body: some Scene {

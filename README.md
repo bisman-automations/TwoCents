@@ -103,7 +103,8 @@ Set your Team ID under **Signing & Capabilities**, or with `DEVELOPMENT_TEAM` in
 | `Messages/` | iMessage app extension |
 | `Widget/` | Home and Lock Screen widgets |
 | `Resources/` | Asset catalogs and the privacy manifest |
-| `fastlane/` | The App Store submission lane |
+| `UITests/` | UI tests that capture the App Store screenshots |
+| `fastlane/` | App Store submission and screenshot upload lanes |
 
 **Why Core Data and not SwiftData?** SwiftData's CloudKit sync can't share a store with another iCloud user. Core Data can. The `Household` object is the share root, and its categories, expenses and merchant rules are shared along with it.
 
@@ -112,7 +113,7 @@ Set your Team ID under **Signing & Capabilities**, or with `DEVELOPMENT_TEAM` in
 | Workflow | Runs when | What it does |
 |---|---|---|
 | **CI** | Every push to `main` and every pull request | Builds every target for the simulator |
-| **TestFlight** | A `v*` tag is pushed (for example, when a GitHub release is published) | Builds a signed copy and uploads it to TestFlight |
+| **TestFlight** | A `v*` tag is pushed (for example, when a GitHub release is published) | Builds a signed copy and uploads it to TestFlight. Also captures App Store screenshots in the simulator and uploads them. |
 | **App Store Release** | Started by hand | Submits a TestFlight build for App Review |
 
 See [docs/RELEASING.md](docs/RELEASING.md) for the one-time setup and the release steps.
