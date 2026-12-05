@@ -76,6 +76,14 @@ targets:
         UISupportedInterfaceOrientations~iphone: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [remote-notification]
         CKSharingSupported: true
+        CFBundleURLTypes:
+          - CFBundleURLName: $(APP_BUNDLE_ID)
+            CFBundleURLSchemes: [twocents]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: CSV File
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.comma-separated-values-text]
+        LSSupportsOpeningDocumentsInPlace: false
         AppGroupID: $(APP_GROUP_ID)
         CloudContainerID: $(ICLOUD_CONTAINER_ID)
     entitlements:

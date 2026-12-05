@@ -162,7 +162,7 @@ enum BudgetStore {
         return (try? context.fetch(request).first)?.category
     }
 
-    private static func learn(merchant: String, category: BudgetCategory, household: Household) {
+    static func learn(merchant: String, category: BudgetCategory, household: Household) {
         let key = merchantKey(merchant)
         guard !key.isEmpty else { return }
         let request = MerchantRule.request()
@@ -183,7 +183,8 @@ enum BudgetStore {
     @discardableResult
     static func addExpense(amountCents: Int64, category: BudgetCategory?, merchant: String?,
                            note: String?, date: Date = .now, source: ExpenseSource,
-                           household: Household) throws -> Expense {
+                           household: Household, spender: String? = nil, externalID: String? = nil,
+                           save shouldSave: Bool = true) throws -> Expense {
         let expense = insert(Expense.self, near: household, in: context)
         expense.id = UUID()
         expense.amountCents = amountCents
@@ -192,13 +193,14 @@ enum BudgetStore {
         expense.note = note?.trimmingCharacters(in: .whitespaces).nilIfEmpty
         expense.date = date
         expense.createdAt = .now
-        expense.spenderName = AppConfig.spenderName.nilIfEmpty ?? "Someone"
+        expense.spenderName = spender?.nilIfEmpty ?? AppConfig.spenderName.nilIfEmpty ?? "Someone"
         expense.source = source.rawValue
+        expense.externalID = externalID
         expense.household = household
         if let merchant = expense.merchant, let category {
             learn(merchant: merchant, category: category, household: household)
         }
-        try save()
+        if shouldSave { try save() }
         return expense
     }
 

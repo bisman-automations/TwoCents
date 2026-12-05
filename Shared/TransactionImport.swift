@@ -1,0 +1,326 @@
+import CoreData
+import CryptoKit
+import Foundation
+
+// MARK: - CSV parsing
+
+/// RFC 4180 CSV: quoted fields, doubled quotes, commas and newlines inside quotes.
+enum CSV {
+    static func parse(_ text: String) -> [[String]] {
+        var rows: [[String]] = []
+        var row: [String] = []
+        var field = ""
+        var inQuotes = false
+        var iterator = text.unicodeScalars.makeIterator()
+        var pending: Unicode.Scalar? = nil
+
+        func endField() { row.append(field); field = "" }
+        func endRow() {
+            endField()
+            if !(row.count == 1 && row[0].trimmingCharacters(in: .whitespaces).isEmpty) { rows.append(row) }
+            row = []
+        }
+
+        while let c = pending ?? iterator.next() {
+            pending = nil
+            if inQuotes {
+                if c == "\"" {
+                    if let next = iterator.next() {
+                        if next == "\"" { field.unicodeScalars.append("\"") } else { inQuotes = false; pending = next }
+                    } else {
+                        inQuotes = false
+                    }
+                } else {
+                    field.unicodeScalars.append(c)
+                }
+            } else {
+                switch c {
+                case "\"": inQuotes = true
+                case ",": endField()
+                case "\r":
+                    if let next = iterator.next(), next != "\n" { pending = next }
+                    endRow()
+                case "\n": endRow()
+                default: field.unicodeScalars.append(c)
+                }
+            }
+        }
+        if !field.isEmpty || !row.isEmpty { endRow() }
+        return rows
+    }
+}
+
+// MARK: - Imported rows
+
+/// One transaction read from a bank or card export, before it becomes an expense.
+struct ImportedTransaction: Identifiable, Hashable, Sendable {
+    let id: String            // stable "csv:…" ID, stored in Expense.externalID
+    let date: Date
+    let merchant: String
+    let details: String
+    let amountCents: Int64
+    let sourceCategory: String?
+    let type: String?
+    let purchasedBy: String?
+}
+
+struct ImportParseResult: Sendable {
+    var transactions: [ImportedTransaction]
+    var skipped: Int            // payments, credits, refunds and rows that couldn't be read
+    var formatName: String
+}
+
+enum ImportError: LocalizedError {
+    case empty
+    case missingColumns([String])
+
+    var errorDescription: String? {
+        switch self {
+        case .empty:
+            "The file doesn't contain any transactions."
+        case .missingColumns(let names):
+            "Couldn't find a \(names.joined(separator: " or ")) column. Two Cents reads Apple Card exports and most bank CSV files with a date, a description or merchant, and an amount."
+        }
+    }
+}
+
+enum TransactionImporter {
+    /// Header names (lowercased) that each field can appear under.
+    private static let dateColumns = ["transaction date", "date", "posted date", "posting date", "trans. date"]
+    private static let merchantColumns = ["merchant", "payee", "name", "merchant name"]
+    private static let detailColumns = ["description", "memo", "details", "transaction description"]
+    private static let amountColumns = ["amount (usd)", "amount", "transaction amount"]
+    private static let debitColumns = ["debit", "withdrawal", "withdrawals"]
+    private static let categoryColumns = ["category"]
+    private static let typeColumns = ["type", "transaction type"]
+    private static let purchasedByColumns = ["purchased by", "card member", "cardholder", "card holder"]
+
+    /// Transaction types that aren't spending.
+    private static let skippedTypes = ["payment", "credit", "refund", "return", "daily cash", "adjustment", "transfer"]
+
+    static func parse(_ text: String) throws -> ImportParseResult {
+        let rows = CSV.parse(text.replacingOccurrences(of: "\u{FEFF}", with: ""))
+        guard let header = rows.first, rows.count > 1 else { throw ImportError.empty }
+        let names = header.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        func column(_ options: [String]) -> Int? { options.lazy.compactMap { names.firstIndex(of: $0) }.first }
+
+        guard let dateIndex = column(dateColumns) else { throw ImportError.missingColumns(["Date"]) }
+        let merchantIndex = column(merchantColumns)
+        let detailIndex = column(detailColumns)
+        guard merchantIndex != nil || detailIndex != nil else { throw ImportError.missingColumns(["Merchant", "Description"]) }
+        let amountIndex = column(amountColumns)
+        let debitIndex = column(debitColumns)
+        guard amountIndex != nil || debitIndex != nil else { throw ImportError.missingColumns(["Amount"]) }
+        let categoryIndex = column(categoryColumns)
+        let typeIndex = column(typeColumns)
+        let purchasedByIndex = column(purchasedByColumns)
+
+        let isAppleCard = names.contains("purchased by") && names.contains("clearing date")
+
+        func value(_ row: [String], _ index: Int?) -> String? {
+            guard let index, index < row.count else { return nil }
+            let v = row[index].trimmingCharacters(in: .whitespacesAndNewlines)
+            return v.isEmpty ? nil : v
+        }
+
+        // Banks disagree on signs. With a Type column (Apple Card), purchases are positive.
+        // Without one, if most amounts are negative, negative means money spent.
+        let signedAmounts = rows.dropFirst().compactMap { value($0, amountIndex).flatMap(parseAmount) }
+        let negativeMeansSpent = typeIndex == nil && debitIndex == nil
+            && signedAmounts.filter { $0 < 0 }.count > signedAmounts.count / 2
+
+        var transactions: [ImportedTransaction] = []
+        var skipped = 0
+        for row in rows.dropFirst() {
+            guard let dateText = value(row, dateIndex), let date = parseDate(dateText) else { skipped += 1; continue }
+            let type = value(row, typeIndex)
+            if let type, skippedTypes.contains(where: { type.lowercased().contains($0) }) { skipped += 1; continue }
+
+            var cents: Int64?
+            if let debit = value(row, debitIndex).flatMap(parseAmount), debit != 0 {
+                cents = abs(debit)
+            } else if let amount = value(row, amountIndex).flatMap(parseAmount) {
+                cents = negativeMeansSpent ? -amount : amount
+            }
+            guard let cents, cents > 0 else { skipped += 1; continue }
+
+            let details = value(row, detailIndex) ?? ""
+            let merchant = value(row, merchantIndex) ?? cleanMerchant(details)
+            let id = "csv:" + digest("\(dateText)|\(merchant)|\(details)|\(cents)")
+            transactions.append(ImportedTransaction(
+                id: id, date: date, merchant: merchant, details: details, amountCents: cents,
+                sourceCategory: value(row, categoryIndex), type: type,
+                purchasedBy: value(row, purchasedByIndex)))
+        }
+        if transactions.isEmpty && skipped == 0 { throw ImportError.empty }
+        return ImportParseResult(transactions: transactions.sorted { $0.date > $1.date },
+                                 skipped: skipped,
+                                 formatName: isAppleCard ? "Apple Card" : "CSV")
+    }
+
+    // MARK: Helpers
+
+    static func parseAmount(_ text: String) -> Int64? {
+        var s = text.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "$", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        var negative = false
+        if s.hasPrefix("(") && s.hasSuffix(")") { negative = true; s = String(s.dropFirst().dropLast()) }
+        if s.hasPrefix("-") { negative.toggle(); s.removeFirst() }
+        guard let value = Decimal(string: s) else { return nil }
+        let cents = Money.cents(from: value)
+        return negative ? -cents : cents
+    }
+
+    private static let dateFormats = ["MM/dd/yyyy", "M/d/yyyy", "yyyy-MM-dd", "M/d/yy", "MM/dd/yy", "dd MMM yyyy", "MMM d, yyyy"]
+
+    static func parseDate(_ text: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        for format in dateFormats {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: text) {
+                // Noon avoids a time-zone shift moving the date to the previous day.
+                return Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: date)
+            }
+        }
+        return nil
+    }
+
+    /// "WAL-MART #3648 1400 SKYLINE…" → "Wal-Mart" when a file has no merchant column.
+    static func cleanMerchant(_ description: String) -> String {
+        let words = description.split(separator: " ").prefix { word in
+            !word.contains("#") && !word.allSatisfy(\.isNumber) && word.count < 20
+        }
+        let name = words.prefix(3).joined(separator: " ")
+        return (name.isEmpty ? description : name).capitalized
+    }
+
+    private static func digest(_ text: String) -> String {
+        SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+// MARK: - Matching against the budget
+
+/// What the preview shows for each imported row.
+struct ImportCandidate: Identifiable {
+    enum Status { case new, possibleDuplicate, alreadyImported }
+
+    let transaction: ImportedTransaction
+    var status: Status
+    var include: Bool
+    var categoryID: UUID?
+    var spender: String
+
+    var id: String { transaction.id }
+}
+
+@MainActor
+enum ImportMatcher {
+    /// Apple Card category → words that commonly name the matching budget category.
+    private static let categoryHints: [String: [String]] = [
+        "grocery": ["grocer", "food"],
+        "restaurants": ["dining", "restaurant", "eating out", "food"],
+        "gas": ["gas", "fuel", "car"],
+        "transportation": ["gas", "car", "transport"],
+        "utilities": ["utilit", "bills", "household", "home"],
+        "shopping": ["shopping", "household", "home"],
+        "entertainment": ["fun", "entertainment"],
+        "health": ["health", "medical"],
+        "medical": ["health", "medical"],
+        "travel": ["travel", "vacation"],
+        "airlines": ["travel", "vacation"],
+        "hotels": ["travel", "vacation"],
+    ]
+
+    /// Cardholder full name ("Jennifer Becker") → spender name used in the app, remembered
+    /// per device. Defaults to the first name.
+    static func spender(for purchasedBy: String?) -> String {
+        guard let purchasedBy, !purchasedBy.isEmpty else { return AppConfig.spenderName.nilIfEmpty ?? "Someone" }
+        if let saved = (AppConfig.sharedDefaults.dictionary(forKey: "cardholderNames") as? [String: String])?[purchasedBy] {
+            return saved
+        }
+        return purchasedBy.split(separator: " ").first.map(String.init) ?? purchasedBy
+    }
+
+    static func rememberSpender(_ spender: String, for purchasedBy: String) {
+        var map = (AppConfig.sharedDefaults.dictionary(forKey: "cardholderNames") as? [String: String]) ?? [:]
+        map[purchasedBy] = spender
+        AppConfig.sharedDefaults.set(map, forKey: "cardholderNames")
+    }
+
+    static func candidates(for transactions: [ImportedTransaction], in household: Household) -> [ImportCandidate] {
+        let context = BudgetStore.context
+        let categories = household.activeCategories
+
+        // Existing expenses around the imported date range, for duplicate checks.
+        let dates = transactions.map(\.date)
+        var existing: [Expense] = []
+        if let earliest = dates.min(), let latest = dates.max() {
+            let request = Expense.request()
+            request.predicate = NSPredicate(format: "household == %@ AND date >= %@ AND date <= %@", household,
+                                            earliest.addingTimeInterval(-2 * 86_400) as NSDate,
+                                            latest.addingTimeInterval(2 * 86_400) as NSDate)
+            existing = (try? context.fetch(request)) ?? []
+        }
+        let importedIDs = Set(existing.compactMap(\.externalID))
+
+        return transactions.map { transaction in
+            let status: ImportCandidate.Status
+            if importedIDs.contains(transaction.id) {
+                status = .alreadyImported
+            } else if existing.contains(where: { isLikelySame($0, transaction) }) {
+                status = .possibleDuplicate
+            } else {
+                status = .new
+            }
+            let category = BudgetStore.suggestedCategory(forMerchant: transaction.merchant, in: household)
+                ?? cardCategoryMatch(transaction.sourceCategory, in: household, categories: categories)
+            return ImportCandidate(transaction: transaction, status: status, include: status == .new,
+                                   categoryID: category?.id, spender: spender(for: transaction.purchasedBy))
+        }
+    }
+
+    private static func isLikelySame(_ expense: Expense, _ transaction: ImportedTransaction) -> Bool {
+        guard expense.amountCents == transaction.amountCents,
+              let date = expense.date, abs(date.timeIntervalSince(transaction.date)) <= 1.5 * 86_400 else { return false }
+        let a = BudgetStore.merchantKey(expense.merchant ?? "")
+        let b = BudgetStore.merchantKey(transaction.merchant)
+        return a.isEmpty || b.isEmpty || a.contains(b) || b.contains(a) || a.prefix(4) == b.prefix(4)
+    }
+
+    /// Category for an Apple Card category: a remembered choice first, then a name match.
+    private static func cardCategoryMatch(_ sourceCategory: String?, in household: Household,
+                                          categories: [BudgetCategory]) -> BudgetCategory? {
+        guard let source = sourceCategory?.lowercased(), source != "other" else { return nil }
+        if let remembered = BudgetStore.suggestedCategory(forMerchant: "cardcategory " + source, in: household) {
+            return remembered
+        }
+        let hints = categoryHints[source] ?? [source]
+        for hint in hints {
+            if let match = categories.first(where: { $0.displayName.lowercased().contains(hint) }) { return match }
+        }
+        return nil
+    }
+
+    /// Saves the chosen rows as expenses. Returns how many were added.
+    static func commit(_ candidates: [ImportCandidate], to household: Household) throws -> Int {
+        let chosen = candidates.filter(\.include)
+        let categoriesByID = Dictionary(uniqueKeysWithValues: household.activeCategories.compactMap { c in c.id.map { ($0, c) } })
+        let fallback = BudgetStore.fallbackCategory(in: household)
+        for candidate in chosen {
+            let t = candidate.transaction
+            let category = candidate.categoryID.flatMap { categoriesByID[$0] } ?? fallback
+            try BudgetStore.addExpense(amountCents: t.amountCents, category: category, merchant: t.merchant,
+                                       note: nil, date: t.date, source: .imported, household: household,
+                                       spender: candidate.spender, externalID: t.id, save: false)
+            if let source = t.sourceCategory?.lowercased(), source != "other" {
+                BudgetStore.learn(merchant: "cardcategory " + source, category: category, household: household)
+            }
+            if let purchasedBy = t.purchasedBy { rememberSpender(candidate.spender, for: purchasedBy) }
+        }
+        try BudgetStore.save()
+        return chosen.count
+    }
+}

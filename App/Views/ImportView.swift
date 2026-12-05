@@ -1,0 +1,204 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Holds a file that's waiting to be imported, whether it came from Settings → Import
+/// Transactions or from "Open in Two Cents" in another app's share sheet (Wallet's
+/// Export Transactions, Files, Mail…).
+@MainActor
+final class ImportCoordinator: ObservableObject {
+    static let shared = ImportCoordinator()
+
+    struct Pending: Identifiable {
+        let id = UUID()
+        let result: ImportParseResult
+        let fileName: String
+    }
+
+    @Published var pending: Pending?
+    @Published var errorMessage: String?
+
+    func open(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+            let result = try TransactionImporter.parse(text)
+            pending = Pending(result: result, fileName: url.lastPathComponent)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct ImportPreviewView: View {
+    let pending: ImportCoordinator.Pending
+    let household: Household
+    @Environment(\.dismiss) private var dismiss
+    @State private var candidates: [ImportCandidate] = []
+    @State private var cardholders: [String: String] = [:]
+    @State private var errorMessage: String?
+    @State private var importedCount: Int?
+
+    private var categories: [BudgetCategory] { household.activeCategories }
+    private var chosen: [ImportCandidate] { candidates.filter(\.include) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    LabeledContent("File", value: pending.result.formatName)
+                    LabeledContent("Selected", value: "\(chosen.count) · \(Money.format(chosen.reduce(0) { $0 + $1.transaction.amountCents }))")
+                    let duplicates = candidates.filter { $0.status != .new }.count
+                    if duplicates > 0 {
+                        Text("\(duplicates) look like expenses already in your budget and are unchecked.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if pending.result.skipped > 0 {
+                        Text("\(pending.result.skipped) payments, credits or refunds were skipped.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+
+                if !cardholders.isEmpty {
+                    Section {
+                        ForEach(cardholders.keys.sorted(), id: \.self) { holder in
+                            LabeledContent(holder) {
+                                TextField("Name in Two Cents", text: Binding(
+                                    get: { cardholders[holder] ?? "" },
+                                    set: { newValue in
+                                        cardholders[holder] = newValue
+                                        for index in candidates.indices where candidates[index].transaction.purchasedBy == holder {
+                                            candidates[index].spender = newValue
+                                        }
+                                    }))
+                                .multilineTextAlignment(.trailing)
+                            }
+                        }
+                    } header: {
+                        Text("Who Spent It")
+                    } footer: {
+                        Text("Use the same names you each set in Settings, so the People tab lines up.")
+                    }
+                }
+
+                Section("Transactions") {
+                    ForEach($candidates) { $candidate in
+                        ImportRow(candidate: $candidate, categories: categories)
+                    }
+                }
+            }
+            .navigationTitle("Import")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import \(chosen.count)") { commit() }
+                        .disabled(chosen.isEmpty)
+                }
+            }
+            .onAppear(perform: load)
+            .alert("Import failed", isPresented: .constant(errorMessage != nil)) {
+                Button("OK") { errorMessage = nil }
+            } message: { Text(errorMessage ?? "") }
+            .alert("Imported \(importedCount ?? 0) expenses", isPresented: .constant(importedCount != nil)) {
+                Button("Done") { importedCount = nil; dismiss() }
+            }
+        }
+    }
+
+    private func load() {
+        guard candidates.isEmpty else { return }
+        candidates = ImportMatcher.candidates(for: pending.result.transactions, in: household)
+        for candidate in candidates {
+            if let holder = candidate.transaction.purchasedBy { cardholders[holder] = candidate.spender }
+        }
+    }
+
+    private func commit() {
+        do {
+            importedCount = try ImportMatcher.commit(candidates, to: household)
+        } catch {
+            errorMessage = PersistenceController.describe(error)
+        }
+    }
+}
+
+private struct ImportRow: View {
+    @Binding var candidate: ImportCandidate
+    let categories: [BudgetCategory]
+
+    private var category: BudgetCategory? { categories.first { $0.id == candidate.categoryID } }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Button {
+                candidate.include.toggle()
+            } label: {
+                Image(systemName: candidate.include ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(candidate.include ? Color.accentColor : .secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(candidate.include ? "Included" : "Not included")
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(candidate.transaction.merchant).font(.body.weight(.medium)).lineLimit(1)
+                    Spacer()
+                    Text(Money.format(candidate.transaction.amountCents)).monospacedDigit()
+                }
+                HStack(spacing: 6) {
+                    Text(candidate.transaction.date.formatted(.dateTime.month(.abbreviated).day()))
+                    Text("·")
+                    Text(candidate.spender)
+                    if candidate.status == .possibleDuplicate {
+                        Text("· Possible duplicate").foregroundStyle(.orange)
+                    } else if candidate.status == .alreadyImported {
+                        Text("· Already imported").foregroundStyle(.orange)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                Menu {
+                    ForEach(categories) { option in
+                        Button("\(option.displayEmoji) \(option.displayName)") { candidate.categoryID = option.id }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(category.map { "\($0.displayEmoji) \($0.displayName)" } ?? "Choose category")
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                    }
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(category == nil ? Color.orange.opacity(0.15) : Color.secondary.opacity(0.12),
+                                in: Capsule())
+                }
+                if let source = candidate.transaction.sourceCategory, category == nil {
+                    Text("Card category: \(source)").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .opacity(candidate.include ? 1 : 0.6)
+    }
+}
+
+/// Settings row that picks a CSV file from Files.
+struct ImportTransactionsButton: View {
+    @State private var picking = false
+    @ObservedObject private var coordinator = ImportCoordinator.shared
+
+    var body: some View {
+        Button {
+            picking = true
+        } label: {
+            Label("Import Transactions", systemImage: "square.and.arrow.down")
+        }
+        .fileImporter(isPresented: $picking,
+                      allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
+            if case .success(let url) = result { coordinator.open(url) }
+        }
+    }
+}
