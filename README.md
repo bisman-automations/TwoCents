@@ -43,8 +43,20 @@ Every action is also available in the Shortcuts app.
 ### 💳 Automatic Apple Pay logging
 Set up a Shortcuts **Transaction** automation once, and every Apple Pay tap is logged on its own. Two Cents remembers which category each store belongs to. Move a purchase once, and future purchases there are filed for you.
 
-### 📱 Widgets
-See what's left this month on your Home Screen (small, medium and large) or Lock Screen (circular and rectangular).
+### 📥 Import from Apple Card or your bank
+Export transactions from Wallet (Apple Card → Card Balance → Export Transactions → CSV), or download a CSV from your bank, and share it to Two Cents. A preview shows every purchase with a category already picked, skips payments and credits, flags anything that's already in your budget, and knows who made each purchase.
+
+### 🔁 Rollover and recurring bills
+Turn on rollover for a category and whatever's left carries into next month, which is good for car repairs or Christmas. Add recurring bills like the mortgage, internet or subscriptions, and they're added on their due day automatically, with a "Coming Up" list so there are no surprises.
+
+### 🔔 Notifications
+Get a heads-up when your spouse logs something, when a category hits 80% or goes over, and when the month wraps up.
+
+### ⌚️ Apple Watch and 💻 Mac
+Check what's left and log an expense from your wrist. On the Mac, see the whole budget in one window, sort and search every expense, and drop a CSV on the window to import it.
+
+### 📱 Widgets and quick logging
+See what's left this month on your Home Screen (small, medium and large) or Lock Screen (circular and rectangular). Tap "+" on the widget, or add the **Log Expense** control to Control Center or the Action button, to jump straight to Add Expense.
 
 ## Getting started
 
@@ -76,6 +88,8 @@ Two Cents doesn't collect anything. Your budget lives on your devices and in you
 ## Requirements
 
 - iPhone with iOS 27 or later
+- Apple Watch with watchOS 11 or later (optional)
+- Mac with macOS 15 or later (optional)
 - iCloud turned on. Sharing needs both people signed in to iCloud.
 - Apple Pay logging needs a card in Apple Wallet and a Shortcuts automation.
 
@@ -102,7 +116,10 @@ Set your Team ID under **Signing & Capabilities**, or with `DEVELOPMENT_TEAM` in
 | `Shared/` | Data model, the CloudKit stack, budget logic and money formatting |
 | `App/` | SwiftUI app, share-acceptance handling, App Intents for Siri, Shortcuts and Wallet |
 | `Messages/` | iMessage app extension |
-| `Widget/` | Home and Lock Screen widgets |
+| `Widget/` | Home and Lock Screen widgets, Control Center control |
+| `Mac/` | macOS app |
+| `Watch/` | Apple Watch app |
+| `Tests/` | Unit tests for the CSV importer, with a made-up Apple Card file |
 | `Resources/` | Asset catalogs and the privacy manifest |
 | `UITests/` | UI tests that capture the App Store screenshots |
 | `fastlane/` | App Store submission and screenshot upload lanes |

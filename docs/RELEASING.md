@@ -38,6 +38,21 @@ TestFlight and App Store builds use the **Production** CloudKit environment, whi
 
 Do this again whenever the data model changes. A Debug build's **Settings → Developer → Initialize CloudKit Schema** does the same thing from inside the app.
 
+## Data model changes
+
+The Core Data model is defined in code in `Shared/Model.swift` and versioned (`BudgetModel.v1`, `BudgetModel.shared`). To change it:
+
+1. Add a new version in `make(version:)`. Only *add* optional or defaulted attributes, entities and relationships; never rename or remove anything (CloudKit Production can't drop fields).
+2. Add a migration stage in `PersistenceController.stagedMigrationManager()`.
+3. Run `scripts/setup-cloudkit-schema.sh`, then deploy the CloudKit schema to Production **before** shipping the build.
+
+If a store ever fails to migrate, the app deletes the local copy and downloads everything from iCloud again.
+
+## Platforms
+
+- **iPhone**, with the **Apple Watch** app embedded: one archive and upload, done by the TestFlight workflow's main job.
+- **Mac**: a separate archive with the same bundle ID (universal purchase), done by the workflow's `mac` job. The app record in App Store Connect needs the **macOS** platform added once (App Store Connect → the app → Add Platform → macOS).
+
 ## Shipping a version
 
 1. Update `MARKETING_VERSION` in `project.yml` and add a section to `CHANGELOG.md`.
