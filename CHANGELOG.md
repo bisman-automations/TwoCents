@@ -8,7 +8,10 @@ First release.
 
 ### Added
 - Monthly budgets with a limit for each category, progress bars and over-budget warnings
-- iCloud sharing: invite your spouse from Settings and work in the same budget on both phones
+- Optional overall monthly budget above the category total, with the unassigned amount shown on the Budget tab
+- Settings → Budgets: switch between budgets, delete one you own, or leave one shared with you
+- iCloud sharing: invite your spouse from Settings and work in the same budget on both phones, with a "Joining…" banner while an invite is accepted
+- Settings → iCloud Sync shows sync status and explains any sharing errors
 - iMessage app: log an expense from your conversation and post a bubble showing what's left, or share the month's summary
 - Who-spent-what breakdown by person and category
 - Siri and Shortcuts: Log Expense, Budget Remaining, and Log Wallet Transaction

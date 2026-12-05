@@ -126,6 +126,23 @@ enum BudgetStore {
         return category
     }
 
+    /// Sets the overall monthly budget; nil or 0 goes back to the category total.
+    static func setOverallBudget(_ cents: Int64?, for household: Household) throws {
+        let value = max(cents ?? 0, 0)
+        if let record = household.overallBudgetRecord {
+            record.monthlyLimitCents = value
+        } else if value > 0 {
+            let record = insert(BudgetCategory.self, near: household, in: context)
+            record.id = UUID()
+            record.name = Household.overallBudgetMarker
+            record.isArchived = true
+            record.sortOrder = Int16.min
+            record.monthlyLimitCents = value
+            record.household = household
+        }
+        try save()
+    }
+
     // MARK: Merchants
 
     static func merchantKey(_ merchant: String) -> String {
@@ -266,7 +283,8 @@ enum BudgetStore {
                                         limitCents: 0, spentCents: uncategorized))
         }
         return MonthSummary(month: month, householdName: household?.displayName ?? "Our Budget",
-                            categories: rows, spentBySpender: bySpender)
+                            categories: rows, spentBySpender: bySpender,
+                            overallLimitCents: household?.overallBudgetCents)
     }
 
     static func remaining(in category: BudgetCategory, month: Date = .now) -> Int64 {

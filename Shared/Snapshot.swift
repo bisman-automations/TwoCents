@@ -24,8 +24,14 @@ struct MonthSummary: Codable, Hashable, Sendable {
     var householdName: String
     var categories: [CategorySummary]
     var spentBySpender: [String: Int64]
+    /// Set when the household has an overall monthly budget above (or below) the
+    /// category limits. nil means the budget is the sum of the categories.
+    var overallLimitCents: Int64? = nil
 
-    var totalLimitCents: Int64 { categories.reduce(0) { $0 + $1.limitCents } }
+    var categoryLimitCents: Int64 { categories.reduce(0) { $0 + $1.limitCents } }
+    var totalLimitCents: Int64 { overallLimitCents ?? categoryLimitCents }
+    /// Overall budget not assigned to any category (negative if categories add up to more).
+    var unassignedCents: Int64? { overallLimitCents.map { $0 - categoryLimitCents } }
     var totalSpentCents: Int64 { categories.reduce(0) { $0 + $1.spentCents } }
     var totalRemainingCents: Int64 { totalLimitCents - totalSpentCents }
     var progress: Double {

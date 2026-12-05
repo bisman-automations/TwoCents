@@ -21,9 +21,23 @@ final class Household: NSManagedObject, Identifiable {
 
     var displayName: String { name?.isEmpty == false ? name! : "Our Budget" }
 
+    /// The overall monthly budget is kept in a hidden, archived category record with this
+    /// name, so it syncs and shares like everything else without a schema change.
+    static let overallBudgetMarker = "__TwoCents.overallBudget__"
+
+    var overallBudgetRecord: BudgetCategory? {
+        ((categories as? Set<BudgetCategory>) ?? []).first { $0.name == Household.overallBudgetMarker }
+    }
+
+    /// The overall monthly budget, or nil to use the sum of the category limits.
+    var overallBudgetCents: Int64? {
+        let value = overallBudgetRecord?.monthlyLimitCents ?? 0
+        return value > 0 ? value : nil
+    }
+
     var activeCategories: [BudgetCategory] {
         ((categories as? Set<BudgetCategory>) ?? [])
-            .filter { !$0.isArchived }
+            .filter { !$0.isArchived && $0.name != Household.overallBudgetMarker }
             .sorted { ($0.sortOrder, $0.displayName) < ($1.sortOrder, $1.displayName) }
     }
 }

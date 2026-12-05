@@ -22,7 +22,7 @@ On the App Store as **Two Cents: Couples Budget**.
 ## Features
 
 ### 💵 Monthly budgets that make sense at a glance
-Give each category a monthly limit, such as Groceries $800 or Gas $300. Two Cents shows what's left in each one, warns you as you get close, and turns red when you go over. A new month starts fresh automatically.
+Give each category a monthly limit, such as Groceries $800 or Gas $300. Two Cents shows what's left in each one, warns you as you get close, and turns red when you go over. You can also set an overall monthly budget above the category total, to leave room for the things you don't plan for. A new month starts fresh automatically.
 
 ### 💬 Budget in your iMessage thread
 Open Two Cents from the app drawer in your conversation. Log an expense in a couple of taps and it posts a bubble showing the amount, the category and what's left, like *"🛒 $42.00 · Groceries · $358 left"*. You can also share a summary of the whole month. Tap any bubble to see the latest numbers.

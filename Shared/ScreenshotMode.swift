@@ -45,6 +45,7 @@ enum ScreenshotMode {
         let household = BudgetStore.makeHousehold(name: "Our Budget", in: context,
                                                   store: PersistenceController.shared.privateStore)
         BudgetStore.addStarterCategories(to: household, in: context)
+        try? BudgetStore.setOverallBudget(2_200_00, for: household)   // $250 left unassigned
         let categories = Dictionary(uniqueKeysWithValues: household.activeCategories.map { ($0.displayName, $0) })
 
         // Spread the expenses over the month so far, newest last.

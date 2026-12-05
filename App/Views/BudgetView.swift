@@ -47,6 +47,8 @@ private struct MonthBudgetList: View {
     let month: Date
     @FetchRequest private var expenses: FetchedResults<Expense>
     @FetchRequest private var categories: FetchedResults<BudgetCategory>
+    /// Watched separately so changing the overall budget redraws this screen.
+    @FetchRequest private var overallRecord: FetchedResults<BudgetCategory>
 
     init(household: Household, month: Date) {
         self.household = household
@@ -60,13 +62,20 @@ private struct MonthBudgetList: View {
         _categories = FetchRequest(
             sortDescriptors: [NSSortDescriptor(key: "sortOrder", ascending: true),
                               NSSortDescriptor(key: "name", ascending: true)],
-            predicate: NSPredicate(format: "household == %@ AND isArchived == NO", household)
+            predicate: NSPredicate(format: "household == %@ AND isArchived == NO AND name != %@",
+                                   household, Household.overallBudgetMarker)
+        )
+        _overallRecord = FetchRequest(
+            sortDescriptors: [],
+            predicate: NSPredicate(format: "household == %@ AND name == %@", household, Household.overallBudgetMarker)
         )
     }
 
     var body: some View {
-        let summary = BudgetStore.summary(month: month, household: household,
+        var summary = BudgetStore.summary(month: month, household: household,
                                           categories: Array(categories), expenses: Array(expenses))
+        let overall = overallRecord.first?.monthlyLimitCents ?? 0
+        summary.overallLimitCents = overall > 0 ? overall : nil
         List {
             Section {
                 TotalCard(summary: summary)
@@ -113,6 +122,14 @@ struct TotalCard: View {
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
+            if let unassigned = summary.unassignedCents, unassigned != 0 {
+                Text(unassigned > 0
+                     ? "\(Money.format(unassigned, showCents: false)) not assigned to a category"
+                     : "Categories add up to \(Money.format(-unassigned, showCents: false)) more than your overall budget")
+                    .font(.caption)
+                    .foregroundStyle(unassigned > 0 ? Color.secondary : Color.orange)
+                    .multilineTextAlignment(.center)
+            }
         }
         .padding(20)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))

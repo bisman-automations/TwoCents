@@ -187,15 +187,44 @@ struct CategoryListView: View {
     @FetchRequest private var categories: FetchedResults<BudgetCategory>
     @State private var editing: BudgetCategory?
     @State private var adding = false
+    @State private var overallText = ""
+    @FocusState private var overallFocused: Bool
 
     init(household: Household) {
         self.household = household
         _categories = FetchRequest(sortDescriptors: [NSSortDescriptor(key: "sortOrder", ascending: true)],
-                                   predicate: NSPredicate(format: "household == %@", household))
+                                   predicate: NSPredicate(format: "household == %@ AND isArchived == NO AND name != %@",
+                                                          household, Household.overallBudgetMarker))
     }
+
+    private var categoryTotal: Int64 { categories.reduce(Int64(0)) { $0 + $1.monthlyLimitCents } }
 
     var body: some View {
         List {
+            Section {
+                HStack {
+                    Text("Overall monthly budget")
+                    Spacer()
+                    TextField(Money.format(categoryTotal, showCents: false), text: $overallText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                        .focused($overallFocused)
+                        .onSubmit(saveOverall)
+                }
+            } header: {
+                Text("Monthly Budget")
+            } footer: {
+                if let overall = Money.cents(from: overallText), overall > 0 {
+                    let unassigned = overall - categoryTotal
+                    Text(unassigned >= 0
+                         ? "\(Money.format(unassigned, showCents: false)) of this isn't assigned to a category. Uncategorized spending and anything you don't plan for comes out of it. Clear the field to use the category total."
+                         : "Your categories add up to \(Money.format(-unassigned, showCents: false)) more than this. Clear the field to use the category total.")
+                } else {
+                    Text("Optional. Set a total for the month that's higher than your categories add up to, to leave room for things you don't budget for. Without it, your budget is the category total (\(Money.format(categoryTotal, showCents: false))).")
+                }
+            }
+
             Section {
                 ForEach(categories) { category in
                     Button { editing = category } label: {
@@ -210,18 +239,36 @@ struct CategoryListView: View {
                 }
                 .onMove(perform: move)
                 .onDelete(perform: delete)
+            } header: {
+                Text("Categories")
             } footer: {
-                let total = categories.reduce(Int64(0)) { $0 + $1.monthlyLimitCents }
-                Text("Total monthly budget: \(Money.format(total, showCents: false))")
+                Text("Categories total: \(Money.format(categoryTotal, showCents: false))")
             }
         }
-        .navigationTitle("Categories")
+        .navigationTitle("Categories & Limits")
         .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { overallFocused = false }
+            }
             EditButton()
             Button { adding = true } label: { Image(systemName: "plus") }
         }
+        .onAppear {
+            overallText = household.overallBudgetCents.map { Money.plain($0) } ?? ""
+        }
+        .onChange(of: overallFocused) { _, focused in
+            if !focused { saveOverall() }
+        }
+        .onDisappear(perform: saveOverall)
         .sheet(item: $editing) { CategoryEditorView(household: household, category: $0) }
         .sheet(isPresented: $adding) { CategoryEditorView(household: household, category: nil) }
+    }
+
+    private func saveOverall() {
+        let cents = Money.cents(from: overallText)
+        guard cents != household.overallBudgetCents else { return }
+        try? BudgetStore.setOverallBudget(cents, for: household)
     }
 
     private func move(from source: IndexSet, to destination: Int) {
