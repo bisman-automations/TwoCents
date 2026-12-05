@@ -318,6 +318,14 @@ final class PersistenceController: @unchecked Sendable {
         return (try? container.viewContext.fetch(request)) ?? []
     }
 
+    /// Removes someone from a budget you own. They lose access; your data stays.
+    @MainActor
+    func removeParticipant(_ participant: CKShare.Participant, from household: Household) async throws {
+        guard let share = existingShare(for: household), let privateStore else { return }
+        share.removeParticipant(participant)
+        try await container.persistUpdatedShare(share, in: privateStore)
+    }
+
     /// Called when your spouse taps the invite link you sent them.
     func acceptShare(_ metadata: CKShare.Metadata) async throws {
         guard let sharedStore else { return }
