@@ -1,0 +1,311 @@
+import SwiftUI
+import CloudKit
+import CoreData
+import UIKit
+
+struct SettingsView: View {
+    @ObservedObject var household: Household
+    @AppStorage(AppConfig.spenderNameKey, store: AppConfig.sharedDefaults) private var spenderName = ""
+    @State private var budgetName = ""
+    @State private var participants: [String] = []
+    @State private var isSharing = false
+    @State private var errorMessage: String?
+
+    private var persistence: PersistenceController { .shared }
+    private var isOwner: Bool { persistence.isOwner(of: household) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("You") {
+                    TextField("Your name", text: $spenderName)
+                }
+
+                Section {
+                    TextField("Budget name", text: $budgetName)
+                        .onSubmit { rename() }
+                        .disabled(!persistence.canEdit(household))
+                    Button {
+                        Task { await presentSharing() }
+                    } label: {
+                        Label(isOwner ? "Invite Partner" : "Manage Sharing", systemImage: "person.crop.circle.badge.plus")
+                    }
+                    .disabled(isSharing)
+                    if !participants.isEmpty {
+                        ForEach(participants, id: \.self) { Label($0, systemImage: "person.fill") }
+                    }
+                } header: {
+                    Text("Budget")
+                } footer: {
+                    Text(isOwner
+                         ? "Send the invite over Messages. Once your partner opens it, you'll both see the same budget through iCloud."
+                         : "This budget was shared with you.")
+                }
+
+                Section("Budget") {
+                    NavigationLink("Categories & Limits") { CategoryListView(household: household) }
+                }
+
+                Section("Automation") {
+                    NavigationLink { AutomationGuideView() } label: {
+                        Label("Siri, Shortcuts & Apple Wallet", systemImage: "wand.and.stars")
+                    }
+                    NavigationLink { MessagesGuideView() } label: {
+                        Label("Using it in Messages", systemImage: "message.fill")
+                    }
+                }
+
+                Section {
+                    Link("Privacy Policy", destination: URL(string: "https://github.com/bisman-automations/TwoCents/blob/main/PRIVACY.md")!)
+                } footer: {
+                    Text("Your budget is stored only in your iCloud account and the accounts you share it with. The developer can't see it.")
+                }
+
+                #if DEBUG
+                Section("Developer") {
+                    Button("Initialize CloudKit Schema") {
+                        do { try persistence.initializeCloudKitSchema() }
+                        catch { errorMessage = error.localizedDescription }
+                    }
+                }
+                #endif
+            }
+            .navigationTitle("Settings")
+            .onAppear {
+                budgetName = household.displayName
+                loadParticipants()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .budgetDataChanged)) { _ in loadParticipants() }
+            .alert("Something went wrong", isPresented: .constant(errorMessage != nil)) {
+                Button("OK") { errorMessage = nil }
+            } message: { Text(errorMessage ?? "") }
+        }
+    }
+
+    private func rename() {
+        household.name = budgetName
+        try? BudgetStore.save()
+    }
+
+    private func loadParticipants() {
+        guard let share = persistence.existingShare(for: household) else { participants = []; return }
+        participants = share.participants.compactMap { participant in
+            let name = participant.userIdentity.nameComponents.map {
+                PersonNameComponentsFormatter.localizedString(from: $0, style: .default)
+            }
+            let status: String
+            switch participant.acceptanceStatus {
+            case .accepted: status = ""
+            case .pending: status = " (invited)"
+            default: status = ""
+            }
+            let display = (name?.isEmpty == false ? name! : participant.userIdentity.lookupInfo?.emailAddress ?? "Participant")
+            return participant.role == .owner ? "\(display) (owner)" : display + status
+        }
+    }
+
+    @MainActor
+    private func presentSharing() async {
+        isSharing = true
+        defer { isSharing = false }
+        do {
+            let share = try await persistence.share(for: household)
+            CloudSharingPresenter.present(share: share, container: persistence.cloudKitContainer,
+                                          title: household.displayName) { loadParticipants() }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+/// Presents Apple's iCloud sharing sheet (invite via Messages, manage participants, stop sharing).
+@MainActor
+enum CloudSharingPresenter {
+    private static var delegate: Delegate?
+
+    static func present(share: CKShare, container: CKContainer, title: String, onChange: @escaping () -> Void) {
+        let controller = UICloudSharingController(share: share, container: container)
+        controller.availablePermissions = [.allowReadWrite, .allowPrivate]
+        let delegate = Delegate(title: title, onChange: onChange)
+        self.delegate = delegate
+        controller.delegate = delegate
+        controller.modalPresentationStyle = .formSheet
+        topViewController()?.present(controller, animated: true)
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        var top = scene?.keyWindow?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
+    }
+
+    private final class Delegate: NSObject, UICloudSharingControllerDelegate {
+        let title: String
+        let onChange: () -> Void
+        init(title: String, onChange: @escaping () -> Void) { self.title = title; self.onChange = onChange }
+
+        func itemTitle(for csc: UICloudSharingController) -> String? { title }
+
+        func cloudSharingController(_ csc: UICloudSharingController, failedToSaveShareWithError error: Error) {
+            print("Share failed: \(error)")
+        }
+
+        func cloudSharingControllerDidSaveShare(_ csc: UICloudSharingController) {
+            DispatchQueue.main.async { self.onChange() }
+        }
+
+        func cloudSharingControllerDidStopSharing(_ csc: UICloudSharingController) {
+            DispatchQueue.main.async { self.onChange() }
+        }
+    }
+}
+
+struct CategoryListView: View {
+    let household: Household
+    @FetchRequest private var categories: FetchedResults<BudgetCategory>
+    @State private var editing: BudgetCategory?
+    @State private var adding = false
+
+    init(household: Household) {
+        self.household = household
+        _categories = FetchRequest(sortDescriptors: [NSSortDescriptor(key: "sortOrder", ascending: true)],
+                                   predicate: NSPredicate(format: "household == %@", household))
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(categories) { category in
+                    Button { editing = category } label: {
+                        HStack {
+                            Text(category.displayEmoji)
+                            Text(category.displayName).foregroundStyle(.primary)
+                            Spacer()
+                            Text(Money.format(category.monthlyLimitCents, showCents: false))
+                                .foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    }
+                }
+                .onMove(perform: move)
+                .onDelete(perform: delete)
+            } footer: {
+                let total = categories.reduce(Int64(0)) { $0 + $1.monthlyLimitCents }
+                Text("Total monthly budget: \(Money.format(total, showCents: false))")
+            }
+        }
+        .navigationTitle("Categories")
+        .toolbar {
+            EditButton()
+            Button { adding = true } label: { Image(systemName: "plus") }
+        }
+        .sheet(item: $editing) { CategoryEditorView(household: household, category: $0) }
+        .sheet(isPresented: $adding) { CategoryEditorView(household: household, category: nil) }
+    }
+
+    private func move(from source: IndexSet, to destination: Int) {
+        var items = Array(categories)
+        items.move(fromOffsets: source, toOffset: destination)
+        for (index, item) in items.enumerated() { item.sortOrder = Int16(index) }
+        try? BudgetStore.save()
+    }
+
+    private func delete(at offsets: IndexSet) {
+        offsets.map { categories[$0] }.forEach { BudgetStore.context.delete($0) }
+        try? BudgetStore.save()
+        BudgetShortcuts.updateAppShortcutParameters()
+    }
+}
+
+struct CategoryEditorView: View {
+    let household: Household
+    let category: BudgetCategory?
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var emoji = ""
+    @State private var limit = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Emoji", text: $emoji)
+                    .onChange(of: emoji) { _, value in if value.count > 1 { emoji = String(value.suffix(1)) } }
+                TextField("Name", text: $name)
+                TextField("Monthly limit", text: $limit).keyboardType(.decimalPad)
+            }
+            .navigationTitle(category == nil ? "New Category" : "Edit Category")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear {
+                if let category {
+                    name = category.displayName
+                    emoji = category.emoji ?? ""
+                    limit = Money.plain(category.monthlyLimitCents)
+                }
+            }
+        }
+    }
+
+    private func save() {
+        let cents = Money.cents(from: limit) ?? 0
+        if let category {
+            category.name = name
+            category.emoji = emoji
+            category.monthlyLimitCents = cents
+            try? BudgetStore.save()
+        } else {
+            _ = try? BudgetStore.addCategory(name: name, emoji: emoji.isEmpty ? "💵" : emoji,
+                                             limitCents: cents, to: household)
+        }
+        BudgetShortcuts.updateAppShortcutParameters()
+        dismiss()
+    }
+}
+
+struct AutomationGuideView: View {
+    var body: some View {
+        List {
+            Section("Siri") {
+                Text("Say “Log an expense in Two Cents” or “Log Gas in Two Cents”. Siri asks for the amount and logs it.")
+                Text("Ask “How much is left in Two Cents?” for what's left this month.")
+            }
+            Section {
+                step(1, "Open the Shortcuts app → Automation → New Automation → Transaction.")
+                step(2, "Choose the cards to watch, leave “When I Tap” selected, then pick Run Immediately.")
+                step(3, "Create a new shortcut and add the “Log Wallet Transaction” action from Two Cents.")
+                step(4, "Set Amount to the Shortcut Input's Amount, Merchant to Merchant, and Card to Card or Pass.")
+            } header: {
+                Text("Apple Wallet: automatic logging")
+            } footer: {
+                Text("Every Apple Pay tap is logged on its own. Two Cents learns which category each merchant belongs to whenever you pick one, so the next purchase there lands in the right category.")
+            }
+        }
+        .navigationTitle("Automation")
+    }
+
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(n)").font(.headline).frame(width: 24, height: 24).background(.tint.opacity(0.2), in: Circle())
+            Text(text)
+        }
+    }
+}
+
+struct MessagesGuideView: View {
+    var body: some View {
+        List {
+            Text("Open your conversation with your partner, tap ＋ next to the text field, and choose Two Cents.")
+            Text("Log an expense: it's saved to your budget and posted as a bubble showing what's left in that category.")
+            Text("Share Summary: posts this month's totals to the conversation.")
+            Text("Tap any bubble to see the latest numbers.")
+        }
+        .navigationTitle("Messages")
+    }
+}

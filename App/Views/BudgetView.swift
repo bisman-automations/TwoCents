@@ -1,0 +1,173 @@
+import SwiftUI
+import CoreData
+
+struct BudgetView: View {
+    @ObservedObject var household: Household
+    @Binding var showingAdd: Bool
+    @State private var month = Date.now
+
+    var body: some View {
+        NavigationStack {
+            MonthBudgetList(household: household, month: month)
+                .navigationTitle(household.displayName)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        MonthPicker(month: $month)
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { showingAdd = true } label: { Image(systemName: "plus") }
+                            .accessibilityLabel("Add expense")
+                    }
+                }
+        }
+    }
+}
+
+struct MonthPicker: View {
+    @Binding var month: Date
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+            Text(month.formatted(.dateTime.month(.abbreviated).year()))
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+            Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                .disabled(Calendar.current.isDate(month, equalTo: .now, toGranularity: .month))
+        }
+    }
+
+    private func shift(_ months: Int) {
+        month = Calendar.current.date(byAdding: .month, value: months, to: month) ?? month
+    }
+}
+
+private struct MonthBudgetList: View {
+    let household: Household
+    let month: Date
+    @FetchRequest private var expenses: FetchedResults<Expense>
+    @FetchRequest private var categories: FetchedResults<BudgetCategory>
+
+    init(household: Household, month: Date) {
+        self.household = household
+        self.month = month
+        let interval = BudgetStore.monthInterval(for: month)
+        _expenses = FetchRequest(
+            sortDescriptors: [NSSortDescriptor(key: "date", ascending: false)],
+            predicate: NSPredicate(format: "household == %@ AND date >= %@ AND date < %@",
+                                   household, interval.start as NSDate, interval.end as NSDate)
+        )
+        _categories = FetchRequest(
+            sortDescriptors: [NSSortDescriptor(key: "sortOrder", ascending: true),
+                              NSSortDescriptor(key: "name", ascending: true)],
+            predicate: NSPredicate(format: "household == %@ AND isArchived == NO", household)
+        )
+    }
+
+    var body: some View {
+        let summary = BudgetStore.summary(month: month, household: household,
+                                          categories: Array(categories), expenses: Array(expenses))
+        List {
+            Section {
+                TotalCard(summary: summary)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+            Section("Categories") {
+                ForEach(summary.categories) { row in
+                    NavigationLink {
+                        CategoryExpensesView(title: "\(row.emoji) \(row.name)",
+                                             expenses: expenses.filter { matches($0, row) })
+                    } label: {
+                        CategoryRow(row: row)
+                    }
+                }
+            }
+        }
+    }
+
+    private func matches(_ expense: Expense, _ row: CategorySummary) -> Bool {
+        if let category = expense.category, !category.isArchived { return category.id == row.id }
+        return row.name == "Uncategorized"
+    }
+}
+
+struct TotalCard: View {
+    let summary: MonthSummary
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(summary.totalRemainingCents >= 0 ? "Left this month" : "Over budget")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+            Text(Money.format(abs(summary.totalRemainingCents), showCents: false))
+                .font(.system(size: 48, weight: .bold, design: .rounded))
+                .foregroundStyle(summary.totalRemainingCents >= 0 ? Color.primary : Color.red)
+                .contentTransition(.numericText())
+            ProgressView(value: summary.progress)
+                .tint(summary.totalRemainingCents >= 0 ? .accentColor : .red)
+            HStack {
+                Text("\(Money.format(summary.totalSpentCents, showCents: false)) spent")
+                Spacer()
+                Text("\(Money.format(summary.totalLimitCents, showCents: false)) budget")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        .padding(20)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+struct CategoryRow: View {
+    let row: CategorySummary
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(row.emoji).font(.title2)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(row.name).font(.body.weight(.medium))
+                    Spacer()
+                    if row.limitCents > 0 {
+                        Text(row.isOver
+                             ? "\(Money.format(-row.remainingCents, showCents: false)) over"
+                             : "\(Money.format(row.remainingCents, showCents: false)) left")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(row.isOver ? .red : .primary)
+                    } else {
+                        Text(Money.format(row.spentCents, showCents: false))
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                if row.limitCents > 0 {
+                    ProgressView(value: row.progress)
+                        .tint(row.isOver ? .red : (row.progress > 0.85 ? .orange : .accentColor))
+                    Text("\(Money.format(row.spentCents, showCents: false)) of \(Money.format(row.limitCents, showCents: false))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct CategoryExpensesView: View {
+    let title: String
+    let expenses: [Expense]
+
+    var body: some View {
+        List {
+            if expenses.isEmpty {
+                ContentUnavailableView("Nothing yet", systemImage: "tray",
+                                       description: Text("No expenses in this category this month."))
+            }
+            ForEach(expenses) { expense in
+                ExpenseRow(expense: expense)
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

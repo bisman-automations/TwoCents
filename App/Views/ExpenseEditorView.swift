@@ -1,0 +1,141 @@
+import SwiftUI
+import CoreData
+
+struct ExpenseEditorView: View {
+    let household: Household
+    var expense: Expense? = nil
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var amountText = ""
+    @State private var merchant = ""
+    @State private var note = ""
+    @State private var date = Date.now
+    @State private var categoryID: UUID?
+    @State private var userPickedCategory = false
+    @State private var errorMessage: String?
+    @FocusState private var amountFocused: Bool
+
+    private var categories: [BudgetCategory] { BudgetStore.categories(in: household) }
+    private var canEdit: Bool { expense.map { PersistenceController.shared.canEdit($0) } ?? true }
+    private var cents: Int64? { Money.cents(from: amountText) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField(Money.format(0), text: $amountText)
+                        .keyboardType(.decimalPad)
+                        .font(.system(size: 44, weight: .bold, design: .rounded))
+                        .multilineTextAlignment(.center)
+                        .focused($amountFocused)
+                }
+                Section("Category") {
+                    CategoryGrid(categories: categories, selection: $categoryID) {
+                        userPickedCategory = true
+                    }
+                }
+                Section {
+                    TextField("Merchant (optional)", text: $merchant)
+                        .onChange(of: merchant) { _, newValue in
+                            guard !userPickedCategory,
+                                  let suggestion = BudgetStore.suggestedCategory(forMerchant: newValue, in: household)
+                            else { return }
+                            categoryID = suggestion.id
+                        }
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    TextField("Note", text: $note, axis: .vertical)
+                }
+                if let expense {
+                    Section {
+                        LabeledContent("Added by", value: expense.spenderName ?? "Someone")
+                        LabeledContent("Logged from", value: expense.expenseSource.label)
+                    }
+                    if canEdit {
+                        Section {
+                            Button("Delete Expense", role: .destructive) {
+                                try? BudgetStore.delete(expense)
+                                dismiss()
+                            }
+                        }
+                    }
+                }
+            }
+            .disabled(!canEdit)
+            .navigationTitle(expense == nil ? "New Expense" : "Edit Expense")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if expense == nil {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }.disabled(cents == nil || !canEdit)
+                }
+            }
+            .alert("Couldn't save", isPresented: .constant(errorMessage != nil)) {
+                Button("OK") { errorMessage = nil }
+            } message: { Text(errorMessage ?? "") }
+            .onAppear(perform: load)
+        }
+    }
+
+    private func load() {
+        guard let expense else {
+            amountFocused = true
+            return
+        }
+        amountText = Money.plain(expense.amountCents)
+        merchant = expense.merchant ?? ""
+        note = expense.note ?? ""
+        date = expense.date ?? .now
+        categoryID = expense.category?.id
+        userPickedCategory = true
+    }
+
+    private func save() {
+        guard let cents else { return }
+        let category = categoryID.flatMap { BudgetStore.category(id: $0) }
+        do {
+            if let expense {
+                try BudgetStore.update(expense, amountCents: cents, category: category,
+                                       merchant: merchant, note: note, date: date)
+            } else {
+                try BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
+                                           note: note, date: date, source: .app, household: household)
+            }
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct CategoryGrid: View {
+    let categories: [BudgetCategory]
+    @Binding var selection: UUID?
+    var onPick: () -> Void = {}
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+            ForEach(categories) { category in
+                let selected = category.id == selection
+                Button {
+                    selection = category.id
+                    onPick()
+                } label: {
+                    VStack(spacing: 4) {
+                        Text(category.displayEmoji).font(.title2)
+                        Text(category.displayName).font(.caption).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .background(selected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .stroke(selected ? Color.accentColor : .clear, lineWidth: 2))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}

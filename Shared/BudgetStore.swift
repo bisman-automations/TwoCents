@@ -1,0 +1,292 @@
+import CoreData
+
+/// Budget operations shared by the app, the Messages extension and the App Intents.
+@MainActor
+enum BudgetStore {
+    static var persistence: PersistenceController { .shared }
+    static var context: NSManagedObjectContext { persistence.container.viewContext }
+
+    // MARK: Household
+
+    /// If you've joined your partner's budget, use that one; otherwise use your own.
+    static func preferredHousehold(from households: [Household]) -> Household? {
+        let sharedStore = persistence.sharedStore
+        return households.first { $0.objectID.persistentStore == sharedStore && sharedStore != nil }
+            ?? households.first
+    }
+
+    static func currentHousehold(in context: NSManagedObjectContext? = nil) -> Household? {
+        let ctx = context ?? self.context
+        let request = Household.request()
+        request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: true)]
+        return preferredHousehold(from: (try? ctx.fetch(request)) ?? [])
+    }
+
+    @discardableResult
+    static func makeHousehold(name: String, in context: NSManagedObjectContext,
+                              store: NSPersistentStore?) -> Household {
+        let household = Household(context: context)
+        if let store { context.assign(household, to: store) }
+        household.id = UUID()
+        household.name = name
+        household.createdAt = .now
+        return household
+    }
+
+    static func createHousehold(name: String) throws -> Household {
+        let household = makeHousehold(name: name, in: context, store: persistence.privateStore)
+        addStarterCategories(to: household, in: context)
+        try save()
+        return household
+    }
+
+    static func addStarterCategories(to household: Household, in context: NSManagedObjectContext) {
+        let starters: [(String, String, Int64)] = [
+            ("Groceries", "🛒", 800_00),
+            ("Gas", "⛽️", 300_00),
+            ("Dining Out", "🍔", 250_00),
+            ("Household", "🏠", 150_00),
+            ("Kids", "🧸", 200_00),
+            ("Fun", "🎉", 150_00),
+            ("Other", "💵", 100_00),
+        ]
+        for (index, starter) in starters.enumerated() {
+            let category = insert(BudgetCategory.self, near: household, in: context)
+            category.id = UUID()
+            category.name = starter.0
+            category.emoji = starter.1
+            category.monthlyLimitCents = starter.2
+            category.sortOrder = Int16(index)
+            category.household = household
+        }
+    }
+
+    /// New objects must live in the same store (private or shared) as the household
+    /// they belong to, or Core Data refuses to relate them.
+    static func insert<T: NSManagedObject>(_ type: T.Type, near household: Household,
+                                           in context: NSManagedObjectContext) -> T {
+        let object = T(context: context)
+        if let store = household.objectID.persistentStore {
+            context.assign(object, to: store)
+        }
+        return object
+    }
+
+    // MARK: Categories
+
+    static func allCategories() -> [BudgetCategory] {
+        currentHousehold()?.activeCategories ?? []
+    }
+
+    static func categories(in household: Household) -> [BudgetCategory] {
+        household.activeCategories
+    }
+
+    static func category(id: UUID) -> BudgetCategory? {
+        let request = BudgetCategory.request()
+        request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
+        request.fetchLimit = 1
+        return try? context.fetch(request).first
+    }
+
+    static func category(named name: String) -> BudgetCategory? {
+        let target = name.trimmingCharacters(in: .whitespaces).lowercased()
+        return allCategories().first { $0.displayName.lowercased() == target }
+    }
+
+    /// The "Other" category, created if it's missing, for entries nobody categorized.
+    static func fallbackCategory(in household: Household) -> BudgetCategory {
+        if let other = household.activeCategories.first(where: { $0.displayName.lowercased() == "other" }) {
+            return other
+        }
+        let category = insert(BudgetCategory.self, near: household, in: context)
+        category.id = UUID()
+        category.name = "Other"
+        category.emoji = "💵"
+        category.sortOrder = Int16(household.activeCategories.count)
+        category.household = household
+        return category
+    }
+
+    @discardableResult
+    static func addCategory(name: String, emoji: String, limitCents: Int64, to household: Household) throws -> BudgetCategory {
+        let category = insert(BudgetCategory.self, near: household, in: context)
+        category.id = UUID()
+        category.name = name
+        category.emoji = emoji
+        category.monthlyLimitCents = limitCents
+        category.sortOrder = Int16((household.activeCategories.map(\.sortOrder).max() ?? -1) + 1)
+        category.household = household
+        try save()
+        return category
+    }
+
+    // MARK: Merchants
+
+    static func merchantKey(_ merchant: String) -> String {
+        merchant.lowercased()
+            .folding(options: [.diacriticInsensitive], locale: .current)
+            .filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// The category this merchant was filed under last time, if any.
+    static func suggestedCategory(forMerchant merchant: String, in household: Household? = nil) -> BudgetCategory? {
+        let key = merchantKey(merchant)
+        guard !key.isEmpty, let household = household ?? currentHousehold() else { return nil }
+        let request = MerchantRule.request()
+        request.predicate = NSPredicate(format: "household == %@ AND merchantKey == %@", household, key)
+        request.sortDescriptors = [NSSortDescriptor(key: "updatedAt", ascending: false)]
+        request.fetchLimit = 1
+        return (try? context.fetch(request).first)?.category
+    }
+
+    private static func learn(merchant: String, category: BudgetCategory, household: Household) {
+        let key = merchantKey(merchant)
+        guard !key.isEmpty else { return }
+        let request = MerchantRule.request()
+        request.predicate = NSPredicate(format: "household == %@ AND merchantKey == %@", household, key)
+        let rule = (try? context.fetch(request).first) ?? {
+            let r = insert(MerchantRule.self, near: household, in: context)
+            r.id = UUID()
+            r.merchantKey = key
+            r.household = household
+            return r
+        }()
+        rule.category = category
+        rule.updatedAt = .now
+    }
+
+    // MARK: Expenses
+
+    @discardableResult
+    static func addExpense(amountCents: Int64, category: BudgetCategory?, merchant: String?,
+                           note: String?, date: Date = .now, source: ExpenseSource,
+                           household: Household) throws -> Expense {
+        let expense = insert(Expense.self, near: household, in: context)
+        expense.id = UUID()
+        expense.amountCents = amountCents
+        expense.category = category
+        expense.merchant = merchant?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        expense.note = note?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        expense.date = date
+        expense.createdAt = .now
+        expense.spenderName = AppConfig.spenderName.nilIfEmpty ?? "Someone"
+        expense.source = source.rawValue
+        expense.household = household
+        if let merchant = expense.merchant, let category {
+            learn(merchant: merchant, category: category, household: household)
+        }
+        try save()
+        return expense
+    }
+
+    static func update(_ expense: Expense, amountCents: Int64, category: BudgetCategory?,
+                       merchant: String?, note: String?, date: Date) throws {
+        expense.amountCents = amountCents
+        expense.category = category
+        expense.merchant = merchant?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        expense.note = note?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+        expense.date = date
+        if let merchant = expense.merchant, let category, let household = expense.household {
+            learn(merchant: merchant, category: category, household: household)
+        }
+        try save()
+    }
+
+    static func delete(_ object: NSManagedObject) throws {
+        context.delete(object)
+        try save()
+    }
+
+    static func expense(id: UUID) -> Expense? {
+        let request = Expense.request()
+        request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
+        request.fetchLimit = 1
+        return try? context.fetch(request).first
+    }
+
+    /// Wallet automations can fire twice for one tap; skip an identical entry seconds later.
+    static func hasRecentDuplicate(amountCents: Int64, merchant: String, within seconds: TimeInterval = 180) -> Bool {
+        guard let household = currentHousehold() else { return false }
+        let request = Expense.request()
+        request.predicate = NSPredicate(
+            format: "household == %@ AND amountCents == %lld AND merchant ==[c] %@ AND createdAt >= %@",
+            household, amountCents, merchant, Date.now.addingTimeInterval(-seconds) as NSDate
+        )
+        request.fetchLimit = 1
+        return ((try? context.count(for: request)) ?? 0) > 0
+    }
+
+    // MARK: Summaries
+
+    static func monthInterval(for date: Date, calendar: Calendar = .current) -> DateInterval {
+        calendar.dateInterval(of: .month, for: date) ?? DateInterval(start: date, duration: 0)
+    }
+
+    static func expenses(in household: Household, month: Date) -> [Expense] {
+        let interval = monthInterval(for: month)
+        let request = Expense.request()
+        request.predicate = NSPredicate(format: "household == %@ AND date >= %@ AND date < %@",
+                                        household, interval.start as NSDate, interval.end as NSDate)
+        return (try? context.fetch(request)) ?? []
+    }
+
+    static func summary(for household: Household, month: Date = .now) -> MonthSummary {
+        summary(month: month, household: household,
+                categories: household.activeCategories,
+                expenses: expenses(in: household, month: month))
+    }
+
+    /// Pure calculation, so views can feed it live @FetchRequest results.
+    static func summary(month: Date, household: Household?, categories: [BudgetCategory],
+                        expenses: [Expense]) -> MonthSummary {
+        var spentByCategory: [NSManagedObjectID: Int64] = [:]
+        var uncategorized: Int64 = 0
+        var bySpender: [String: Int64] = [:]
+        for expense in expenses {
+            if let category = expense.category, !category.isArchived {
+                spentByCategory[category.objectID, default: 0] += expense.amountCents
+            } else {
+                uncategorized += expense.amountCents
+            }
+            bySpender[expense.spenderName ?? "Someone", default: 0] += expense.amountCents
+        }
+        var rows = categories.map {
+            CategorySummary(id: $0.id ?? UUID(), name: $0.displayName, emoji: $0.displayEmoji,
+                            limitCents: $0.monthlyLimitCents,
+                            spentCents: spentByCategory[$0.objectID] ?? 0)
+        }
+        if uncategorized > 0 {
+            rows.append(CategorySummary(id: UUID(), name: "Uncategorized", emoji: "❔",
+                                        limitCents: 0, spentCents: uncategorized))
+        }
+        return MonthSummary(month: month, householdName: household?.displayName ?? "Our Budget",
+                            categories: rows, spentBySpender: bySpender)
+    }
+
+    static func remaining(in category: BudgetCategory, month: Date = .now) -> Int64 {
+        guard let household = category.household else { return 0 }
+        let spent = expenses(in: household, month: month)
+            .filter { $0.category == category }
+            .reduce(0) { $0 + $1.amountCents }
+        return category.monthlyLimitCents - spent
+    }
+
+    // MARK: Saving
+
+    static func save() throws {
+        guard context.hasChanges else { return }
+        try context.save()
+        refreshSnapshot()
+    }
+
+    /// Rewrites the widget's copy of this month's numbers.
+    static func refreshSnapshot() {
+        guard let household = currentHousehold() else { return }
+        SnapshotStore.write(summary(for: household))
+    }
+}
+
+extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
