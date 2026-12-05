@@ -10,6 +10,7 @@ struct BudgetView: View {
         NavigationStack {
             MonthBudgetList(household: household, month: month)
                 .navigationTitle(household.displayName)
+                .navigationSubtitle(MonthPicker.label(for: month))
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         MonthPicker(month: $month)
@@ -25,6 +26,11 @@ struct BudgetView: View {
 
 struct MonthPicker: View {
     @Binding var month: Date
+
+    /// "December 2026"
+    static func label(for month: Date) -> String {
+        month.formatted(.dateTime.month(.wide).year())
+    }
 
     var body: some View {
         HStack(spacing: 6) {
