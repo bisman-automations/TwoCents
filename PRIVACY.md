@@ -13,6 +13,6 @@ Two Cents doesn't collect, store or share any of your data with the developer or
 
 **No tracking.** There are no analytics, ads, tracking or third-party SDKs.
 
-**Deleting your data.** Delete expenses or categories in the app. Stop sharing from Settings → Invite Partner → Stop Sharing. To remove everything, delete the app's data in Settings → [your name] → iCloud → Manage Storage.
+**Deleting your data.** Delete expenses or categories in the app. Stop sharing from Settings → Invite Spouse → Stop Sharing. To remove everything, delete the app's data in Settings → [your name] → iCloud → Manage Storage.
 
 **Contact.** Open an issue at https://github.com/bisman-automations/TwoCents/issues.

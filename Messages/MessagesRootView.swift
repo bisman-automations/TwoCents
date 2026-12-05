@@ -10,7 +10,7 @@ struct MessagesRootView: View {
                 ContentUnavailableView {
                     Label("No budget yet", systemImage: "dollarsign.circle")
                 } description: {
-                    Text("Open the Two Cents app to create your budget or accept your partner's invite.")
+                    Text("Open the Two Cents app to create your budget or accept your spouse's invite.")
                 }
             } else if let selected = model.selected, model.style != .compact {
                 BubbleDetailView(payload: selected, model: model)

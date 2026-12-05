@@ -4,7 +4,7 @@ import CloudKit
 /// Core Data + CloudKit stack with two stores:
 /// - **private**: records you own, in your private iCloud database. The person who creates
 ///   the budget keeps it here and shares it.
-/// - **shared**: records other people have shared with you. Your partner's copy of the
+/// - **shared**: records other people have shared with you. Your spouse's copy of the
 ///   budget lives here once they accept the invite.
 ///
 /// The store files sit in the App Group, so the app, the Messages extension and Siri all
@@ -41,6 +41,7 @@ final class PersistenceController: @unchecked Sendable {
         return q
     }()
     private var remoteChangeObserver: NSObjectProtocol?
+    private var eventObserver: NSObjectProtocol?
     private var historyTokenKey: String { "historyToken.\(AppConfig.processAuthor)" }
 
     init(inMemory: Bool = false) {
@@ -102,6 +103,7 @@ final class PersistenceController: @unchecked Sendable {
         ) { [weak self] _ in
             self?.processHistory()
         }
+        if !inMemory { observeCloudKitEvents() }
     }
 
     // MARK: - History merging
@@ -157,8 +159,29 @@ final class PersistenceController: @unchecked Sendable {
     }
 
     /// Returns the household's share, creating it the first time.
+    ///
+    /// Checks the iCloud account first, waits for CloudKit setup to finish on a fresh
+    /// install (sharing fails if it's called before that), and retries once, because the
+    /// first share on a new install sometimes fails while the zone is still being created.
     func share(for household: Household) async throws -> CKShare {
         if let share = existingShare(for: household) { return share }
+
+        let status = try await cloudKitContainer.accountStatus()
+        guard status == .available else { throw SharingError.account(status) }
+
+        if !(await waitForSetup(timeout: 30)) {
+            if let failure = syncStatus.lastSetupError { throw SharingError.setupFailed(failure) }
+        }
+
+        do {
+            return try await createShare(for: household)
+        } catch {
+            try? await Task.sleep(for: .seconds(3))
+            return try await createShare(for: household)
+        }
+    }
+
+    private func createShare(for household: Household) async throws -> CKShare {
         let (_, share, _) = try await container.share([household], to: nil)
         share[CKShare.SystemFieldKey.title] = household.displayName as CKRecordValue
         share.publicPermission = .none
@@ -168,7 +191,58 @@ final class PersistenceController: @unchecked Sendable {
         return share
     }
 
-    /// Called when your partner taps the invite link you sent them.
+    // MARK: - Sync status
+
+    /// The latest CloudKit setup, import and export results, shown in Settings → iCloud Sync.
+    let syncStatus = SyncStatus()
+
+    /// True once CloudKit setup has succeeded for the private store.
+    private func waitForSetup(timeout: TimeInterval) async -> Bool {
+        let deadline = Date.now.addingTimeInterval(timeout)
+        while Date.now < deadline {
+            if syncStatus.privateSetupSucceeded { return true }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return syncStatus.privateSetupSucceeded
+    }
+
+    private func observeCloudKitEvents() {
+        eventObserver = NotificationCenter.default.addObserver(
+            forName: NSPersistentCloudKitContainer.eventChangedNotification,
+            object: container,
+            queue: .main
+        ) { [weak self] note in
+            guard let self,
+                  let event = note.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
+                    as? NSPersistentCloudKitContainer.Event,
+                  event.endDate != nil else { return }
+            let store = event.storeIdentifier == self.sharedStore?.identifier ? "Shared" : "Private"
+            self.syncStatus.record(event, store: store)
+        }
+    }
+
+    /// A readable explanation of a Core Data / CloudKit error, including the underlying
+    /// cause, which the bare "Cocoa error 134xxx" message leaves out.
+    static func describe(_ error: Error) -> String {
+        if let sharing = error as? SharingError { return sharing.localizedDescription }
+        let ns = error as NSError
+        var lines: [String] = []
+        if let reason = ns.userInfo[NSLocalizedFailureReasonErrorKey] as? String { lines.append(reason) }
+        if let ckError = error as? CKError {
+            lines.append("iCloud: \(ckError.localizedDescription)")
+            if let partial = ckError.partialErrorsByItemID?.values.first {
+                lines.append("Detail: \(partial.localizedDescription)")
+            }
+        }
+        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
+            lines.append("Cause: \(underlying.localizedDescription) (\(underlying.domain) \(underlying.code))")
+        }
+        if lines.isEmpty { lines.append(ns.localizedDescription) }
+        lines.append("Code: \(ns.domain) \(ns.code)")
+        return lines.joined(separator: "\n\n")
+    }
+
+    /// Called when your spouse taps the invite link you sent them.
     func acceptShare(_ metadata: CKShare.Metadata) async throws {
         guard let sharedStore else { return }
         try await container.acceptShareInvitations(from: [metadata], into: sharedStore)

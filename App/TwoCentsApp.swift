@@ -31,7 +31,7 @@ struct TwoCentsApp: App {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        // Lets CloudKit wake the app with silent pushes when your partner adds something,
+        // Lets CloudKit wake the app with silent pushes when your spouse adds something,
         // so the widget stays current.
         application.registerForRemoteNotifications()
         return true
@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-/// Receives the iCloud share invitation when your partner taps the link you sent.
+/// Receives the iCloud share invitation when your spouse taps the link you sent.
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession,
                options connectionOptions: UIScene.ConnectionOptions) {

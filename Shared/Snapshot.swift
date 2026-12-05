@@ -52,7 +52,7 @@ struct MonthSummary: Codable, Hashable, Sendable {
             CategorySummary(id: UUID(), name: "Dining Out", emoji: "🍔", limitCents: 25_000, spentCents: 26_115),
             CategorySummary(id: UUID(), name: "Kids", emoji: "🧸", limitCents: 20_000, spentCents: 4_500),
         ],
-        spentBySpender: ["Me": 52_000, "Partner": 42_655]
+        spentBySpender: ["Me": 52_000, "Spouse": 42_655]
     )
 }
 

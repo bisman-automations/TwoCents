@@ -26,7 +26,7 @@ enum AppConfig {
     static let spenderNameKey = "spenderName"
 
     /// The name shown on expenses this person logs ("Donavan", "Gianna", …).
-    /// Stored per device, so each partner sets their own.
+    /// Stored per device, so each spouse sets their own.
     static var spenderName: String {
         get { sharedDefaults.string(forKey: spenderNameKey) ?? "" }
         set { sharedDefaults.set(newValue, forKey: spenderNameKey) }

@@ -8,7 +8,7 @@ enum BudgetStore {
 
     // MARK: Household
 
-    /// If you've joined your partner's budget, use that one; otherwise use your own.
+    /// If you've joined your spouse's budget, use that one; otherwise use your own.
     static func preferredHousehold(from households: [Household]) -> Household? {
         let sharedStore = persistence.sharedStore
         return households.first { $0.objectID.persistentStore == sharedStore && sharedStore != nil }

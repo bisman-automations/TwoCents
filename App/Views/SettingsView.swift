@@ -28,7 +28,7 @@ struct SettingsView: View {
                     Button {
                         Task { await presentSharing() }
                     } label: {
-                        Label(isOwner ? "Invite Partner" : "Manage Sharing", systemImage: "person.crop.circle.badge.plus")
+                        Label(isOwner ? "Invite Spouse" : "Manage Sharing", systemImage: "person.crop.circle.badge.plus")
                     }
                     .disabled(isSharing)
                     if !participants.isEmpty {
@@ -38,12 +38,18 @@ struct SettingsView: View {
                     Text("Budget")
                 } footer: {
                     Text(isOwner
-                         ? "Send the invite over Messages. Once your partner opens it, you'll both see the same budget through iCloud."
+                         ? "Send the invite over Messages. Once your spouse opens it, you'll both see the same budget through iCloud."
                          : "This budget was shared with you.")
                 }
 
                 Section("Budget") {
                     NavigationLink("Categories & Limits") { CategoryListView(household: household) }
+                }
+
+                Section("iCloud") {
+                    NavigationLink { SyncStatusView() } label: {
+                        Label("iCloud Sync", systemImage: "icloud")
+                    }
                 }
 
                 Section("Automation") {
@@ -76,7 +82,7 @@ struct SettingsView: View {
                 loadParticipants()
             }
             .onReceive(NotificationCenter.default.publisher(for: .budgetDataChanged)) { _ in loadParticipants() }
-            .alert("Something went wrong", isPresented: .constant(errorMessage != nil)) {
+            .alert("Couldn't invite your spouse", isPresented: .constant(errorMessage != nil)) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
         }
@@ -113,7 +119,7 @@ struct SettingsView: View {
             CloudSharingPresenter.present(share: share, container: persistence.cloudKitContainer,
                                           title: household.displayName) { loadParticipants() }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = PersistenceController.describe(error)
         }
     }
 }
@@ -301,11 +307,61 @@ struct AutomationGuideView: View {
 struct MessagesGuideView: View {
     var body: some View {
         List {
-            Text("Open your conversation with your partner, tap ＋ next to the text field, and choose Two Cents.")
+            Text("Open your conversation with your spouse, tap ＋ next to the text field, and choose Two Cents.")
             Text("Log an expense: it's saved to your budget and posted as a bubble showing what's left in that category.")
             Text("Share Summary: posts this month's totals to the conversation.")
             Text("Tap any bubble to see the latest numbers.")
         }
         .navigationTitle("Messages")
+    }
+}
+
+/// Shows the latest iCloud setup, import and export results, to explain sync or sharing problems.
+struct SyncStatusView: View {
+    @ObservedObject private var status = PersistenceController.shared.syncStatus
+    @State private var account = "Checking…"
+
+    var body: some View {
+        List {
+            Section("Account") {
+                LabeledContent("iCloud", value: account)
+            }
+            Section {
+                if status.sorted.isEmpty {
+                    Text("No sync activity yet. Keep the app open for a moment.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(status.sorted) { entry in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Image(systemName: entry.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(entry.succeeded ? .green : .orange)
+                            Text("\(entry.store) \(entry.type)").font(.body.weight(.medium))
+                            Spacer()
+                            Text(entry.date, style: .relative).font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let error = entry.error {
+                            Text(error).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            } header: {
+                Text("Recent activity")
+            } footer: {
+                Text("If sharing fails, take a screenshot of this screen. It shows what iCloud reported.")
+            }
+        }
+        .navigationTitle("iCloud Sync")
+        .task {
+            let status = try? await PersistenceController.shared.cloudKitContainer.accountStatus()
+            account = switch status {
+            case .available: "Signed in"
+            case .noAccount: "Not signed in"
+            case .restricted: "Restricted"
+            case .temporarilyUnavailable: "Temporarily unavailable"
+            default: "Unknown"
+            }
+        }
     }
 }

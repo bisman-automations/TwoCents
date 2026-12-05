@@ -100,7 +100,7 @@ struct OnboardingView: View {
                 VStack(spacing: 8) {
                     Text("Start your budget")
                         .font(.largeTitle.bold())
-                    Text("Set it up once, then invite your partner. You'll both see every expense as it's added, here and in Messages.")
+                    Text("Set it up once, then invite your spouse. You'll both see every expense as it's added, here and in Messages.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                 }
@@ -125,7 +125,7 @@ struct OnboardingView: View {
 
                 GroupBox {
                     Label {
-                        Text("**Joining your partner's budget?** Open the invite link they sent you. Their budget will show up here by itself, so there's no need to create one.")
+                        Text("**Joining your spouse's budget?** Open the invite link they sent you. Their budget will show up here by itself, so there's no need to create one.")
                     } icon: {
                         Image(systemName: "envelope.open.fill")
                     }
