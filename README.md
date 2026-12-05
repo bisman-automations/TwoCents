@@ -1,112 +1,122 @@
-# Two Cents
+<p align="center">
+  <img src="Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="128" alt="Two Cents icon">
+</p>
 
-A shared budget for two people. Log expenses in the app, in an iMessage conversation, with Siri, or automatically when you tap a card in Apple Wallet. Everything syncs over iCloud, so you both see the same numbers.
+<h1 align="center">Two Cents</h1>
 
-- **Monthly category limits.** Each category gets a monthly amount ("Groceries $800"), and you see what's left.
-- **iMessage app.** Log an expense from your conversation and post a bubble showing what's left in that category, or share the month's summary.
-- **iCloud sharing.** One person creates the budget and invites the other with Apple's standard iCloud share sheet. No accounts and no server.
-- **Who spent what.** Each person's spending for the month, broken down by category.
-- **Siri and Shortcuts.** "Log Gas in Two Cents", "How much is left in Two Cents?"
-- **Apple Wallet.** A Shortcuts Transaction automation logs every Apple Pay tap and files it by merchant.
-- **Widgets.** Home Screen (small, medium, large) and Lock Screen (circular, rectangular).
+<p align="center"><b>A shared budget for two, right inside Messages.</b></p>
 
-Requires iOS 27.
+<p align="center">
+  <a href="https://github.com/bisman-automations/TwoCents/actions/workflows/ci.yml"><img src="https://github.com/bisman-automations/TwoCents/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/iOS-27%2B-blue" alt="iOS 27+">
+  <img src="https://img.shields.io/badge/price-free-brightgreen" alt="Free">
+  <img src="https://img.shields.io/badge/data%20collected-none-brightgreen" alt="Data Not Collected">
+</p>
 
-## How it fits together
+---
 
+Two Cents is a free iPhone app for couples who budget together. Set a monthly amount for each category, and log spending wherever it happens: in the app, in your iMessage thread, with Siri, or automatically when you pay with Apple Pay. Your budget syncs through iCloud, so you both see the same numbers within seconds. No accounts, no ads and no tracking.
+
+On the App Store as **Two Cents: Couples Budget**.
+
+## Features
+
+### 💵 Monthly budgets that make sense at a glance
+Give each category a monthly limit, such as Groceries $800 or Gas $300. Two Cents shows what's left in each one, warns you as you get close, and turns red when you go over. A new month starts fresh automatically.
+
+### 💬 Budget in your iMessage thread
+Open Two Cents from the app drawer in your conversation. Log an expense in a couple of taps and it posts a bubble showing the amount, the category and what's left, like *"🛒 $42.00 · Groceries · $358 left"*. You can also share a summary of the whole month. Tap any bubble to see the latest numbers.
+
+### ☁️ Shared through iCloud
+One of you creates the budget and sends an invite. The other taps it and you're in the same budget. Two Cents uses Apple's built-in iCloud sharing, so there's nothing to sign up for and your data stays in your own iCloud accounts.
+
+### 👥 Who spent what
+Every expense records who logged it. The People tab breaks down each person's spending for the month, by category.
+
+### 🗣️ Siri and Shortcuts
+- "Log Gas in Two Cents." Siri asks how much it was.
+- "How much is left in Two Cents?"
+- "How much is left for Groceries in Two Cents?"
+
+Every action is also available in the Shortcuts app.
+
+### 💳 Automatic Apple Pay logging
+Set up a Shortcuts **Transaction** automation once, and every Apple Pay tap is logged on its own. Two Cents remembers which category each store belongs to. Move a purchase once, and future purchases there are filed for you.
+
+### 📱 Widgets
+See what's left this month on your Home Screen (small, medium and large) or Lock Screen (circular and rectangular).
+
+## Getting started
+
+1. **Set your name.** It appears on the expenses you log.
+2. **Create your budget.** Two Cents starts you with common categories. Change the limits or add your own under **Settings → Categories & Limits**.
+3. **Invite your partner.** Go to **Settings → Invite Partner** and send the invite in Messages. When they open it, your budget shows up on their phone.
+4. **Add Two Cents to your conversation.** In your Messages thread, tap **＋**, then **More**, then **Two Cents**.
+
+### Setting up Apple Pay logging
+
+1. Open **Shortcuts → Automation → ＋ → Transaction**.
+2. Choose the cards to watch, keep **When I Tap**, and pick **Run Immediately**.
+3. Add the **Log Wallet Transaction** action from Two Cents.
+4. Set **Amount**, **Merchant** and **Card or Pass** from the Shortcut Input.
+
+The same steps are in the app under **Settings → Siri, Shortcuts & Apple Wallet**.
+
+## About the name and the logo
+
+In Mark 12:41–44, a poor widow puts two small coins into the Temple treasury. Jesus says she gave more than everyone else, because she gave all she had. Two Cents is named for those two coins: small, faithful choices about money, made together.
+
+The logo shows two linked wedding rings beneath a crucifix, for a marriage rooted in Christ, in Marian blue and gold.
+
+## Privacy
+
+Two Cents doesn't collect anything. Your budget lives on your devices and in your iCloud account, and in the accounts of anyone you share it with. The developer can't see it. There are no analytics, ads or third-party SDKs. Read the full [privacy policy](PRIVACY.md).
+
+## Requirements
+
+- iPhone with iOS 27 or later
+- iCloud turned on. Sharing needs both people signed in to iCloud.
+- Apple Pay logging needs a card in Apple Wallet and a Shortcuts automation.
+
+## Support
+
+Found a bug or have an idea? [Open an issue](https://github.com/bisman-automations/TwoCents/issues).
+
+---
+
+## Development
+
+Two Cents is a SwiftUI app with an iMessage extension and a WidgetKit extension. All three share one Core Data store, which syncs and shares through CloudKit (`NSPersistentCloudKitContainer`, with a private and a shared store). The Xcode project is generated by [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `project.yml`.
+
+```sh
+brew install xcodegen
+xcodegen
+open TwoCents.xcodeproj
 ```
-App ─────────────┐
-Messages ext ────┼──► Core Data store in the App Group ◄──► NSPersistentCloudKitContainer
-App Intents ─────┘          │                                 ├─ private DB (your budget)
-                            ▼                                 └─ shared DB (partner's budget)
-                 widget-snapshot.json ──► Widget
-```
+
+Set your Team ID under **Signing & Capabilities**, or with `DEVELOPMENT_TEAM` in `project.yml` (keep it out of commits), then run on a device signed in to iCloud.
 
 | Folder | What's in it |
 |---|---|
-| `Shared/` | Core Data model (defined in code), the CloudKit stack, budget logic and money formatting. Compiled into the app and the Messages extension. |
-| `App/` | SwiftUI app, the share-acceptance scene delegate, and App Intents for Siri, Shortcuts and Wallet |
+| `Shared/` | Data model, the CloudKit stack, budget logic and money formatting |
+| `App/` | SwiftUI app, share-acceptance handling, App Intents for Siri, Shortcuts and Wallet |
 | `Messages/` | iMessage app extension |
-| `Widget/` | WidgetKit extension. It reads a JSON snapshot instead of opening the database. |
+| `Widget/` | Home and Lock Screen widgets |
 | `Resources/` | Asset catalogs and the privacy manifest |
+| `fastlane/` | The App Store submission lane |
 
-**Why Core Data and not SwiftData?** SwiftData's CloudKit sync can't share a store with another iCloud user. `NSPersistentCloudKitContainer` can. The `Household` object is the share root, and its categories, expenses and merchant rules are shared along with it.
+**Why Core Data and not SwiftData?** SwiftData's CloudKit sync can't share a store with another iCloud user. Core Data can. The `Household` object is the share root, and its categories, expenses and merchant rules are shared along with it.
 
-**Spender names** are set per device on first launch. Each expense records who logged it.
-
-## Setup
-
-1. Install [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`
-2. In `project.yml`, set `DEVELOPMENT_TEAM`, `APP_BUNDLE_ID`, `APP_GROUP_ID` and `ICLOUD_CONTAINER_ID` to your own values.
-3. Run `xcodegen` and open `TwoCents.xcodeproj`.
-4. Build and run on a device that's signed in to iCloud. Xcode's automatic signing registers the App Group and the iCloud container for all three targets.
-5. In a Debug build, go to **Settings → Developer → Initialize CloudKit Schema** once. This creates every record type in the CloudKit Development environment.
-
-### Testing sharing
-
-You need two Apple Accounts, for example your device and a second device or TestFlight tester.
-
-1. Device A: create the budget, then **Settings → Invite Partner**, and send the invite with Messages.
-2. Device B: open the link. Two Cents opens, accepts the invite, and the budget appears.
-3. Add an expense on either device. It shows up on the other within seconds while both apps are open. In the background, it arrives on the next silent push.
-
-### Wallet automation
-
-Shortcuts → Automation → **+** → **Transaction** → choose cards → **Run Immediately** → add the **Log Wallet Transaction** action. Map Amount, Merchant and Card or Pass from the Shortcut Input. The same steps are in the app under Settings → Siri, Shortcuts & Apple Wallet.
-
-The first purchase at a new merchant goes to **Other**. Recategorize it once, and later purchases there are filed automatically.
-
-### Siri
-
-App Shortcut phrases can't include a dollar amount, so "Log Gas in Two Cents" makes Siri ask "How much was it?" To log in one breath, add a personal shortcut in the Shortcuts app with the amount as a parameter.
-
-## CI/CD
+### Continuous integration and releases
 
 | Workflow | Runs when | What it does |
 |---|---|---|
-| **CI** (`ci.yml`) | Every push to `main` and every PR | Builds all three targets for the simulator. No signing. |
-| **TestFlight** (`testflight.yml`) | You push a tag like `v1.0.0`, or run it from the Actions tab | Archives a signed Release build and uploads it to TestFlight. The build number is the run number. |
-| **App Store Release** (`app-store-release.yml`) | You run it from the Actions tab | Submits a TestFlight build for App Review, and can release it automatically on approval |
+| **CI** | Every push to `main` and every pull request | Builds every target for the simulator |
+| **TestFlight** | A `v*` tag is pushed (for example, when a GitHub release is published) | Builds a signed copy and uploads it to TestFlight |
+| **App Store Release** | Started by hand | Submits a TestFlight build for App Review |
 
-Signing is cloud-managed: Xcode uses an App Store Connect API key to create the distribution certificate and profiles, so there are no certificates to export.
+See [docs/RELEASING.md](docs/RELEASING.md) for the one-time setup and the release steps.
 
-### One-time setup
+## License
 
-1. In App Store Connect, go to **Users and Access → Integrations → App Store Connect API → Team Keys** and generate a key with the **Admin** role. Admin is required for cloud-managed signing. Download the `.p8` file; Apple only lets you download it once.
-2. In the GitHub repo, go to **Settings → Secrets and variables → Actions** and add:
-
-   | Secret | Value |
-   |---|---|
-   | `ASC_KEY_ID` | The key's ID |
-   | `ASC_ISSUER_ID` | The Issuer ID shown above the keys list |
-   | `ASC_KEY_P8` | The full contents of the `.p8` file, including the BEGIN/END lines |
-   | `APPLE_TEAM_ID` | Your 10-character Team ID |
-
-3. Optional: under **Settings → Environments**, create an environment named `app-store` with yourself as a required reviewer, so every submission needs one approval click.
-
-### Shipping a version
-
-```sh
-git tag v1.0.0 && git push origin v1.0.0   # builds and uploads to TestFlight
-```
-
-Test the build in TestFlight. Then go to **Actions → App Store Release → Run workflow** with version `1.0.0`.
-
-## Publishing to the App Store (free)
-
-- [ ] Create the app record in App Store Connect to reserve the name. If "Two Cents" is taken, use something like "Two Cents: Couples Budget". Set the price to Free.
-- [ ] In the CloudKit Console, **deploy the schema to Production**. TestFlight and App Store builds use Production, and sharing fails without it.
-- [ ] Change `aps-environment` to `production` for release. Xcode's Archive signing usually handles this automatically.
-- [ ] Replace the placeholder icons in `Resources/`. The app icon is 1024×1024. The iMessage icon set has 12 sizes, including the 1024×768 Messages App Store image.
-- [ ] Screenshots for the app *and* for the iMessage app. App Store Connect has a separate iMessage section.
-- [ ] App Privacy: **Data Not Collected.** All data lives in the users' own iCloud accounts, and the developer can't access it. The privacy manifest (`Resources/PrivacyInfo.xcprivacy`) declares the App Group UserDefaults and file-timestamp API reasons.
-- [ ] Privacy policy URL: [`PRIVACY.md`](PRIVACY.md) in this repo, which Settings links to. A GitHub Pages copy works too.
-- [ ] Export compliance: `ITSAppUsesNonExemptEncryption` is already `false`.
-- [ ] App Review notes: explain that sharing needs two Apple Accounts, and that the Wallet feature is a user-built Shortcuts automation.
-
-## Ideas for later
-
-- **FinanceKit** can read Apple Card, Apple Cash and Savings transactions directly, without an automation. It needs a managed entitlement that you request from Apple.
-- Interactive widget button for quick logging
-- Rollover of unspent category money
-- Recurring bills
+© 2026 Bisman Automations. All rights reserved.
