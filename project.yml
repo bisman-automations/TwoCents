@@ -192,6 +192,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).tests
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
+        # The app's product name has a space, so spell out the host path.
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Two Cents.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Two Cents"
+        BUNDLE_LOADER: $(TEST_HOST)
     dependencies:
       - target: TwoCents
 
