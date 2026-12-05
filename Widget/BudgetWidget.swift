@@ -54,10 +54,8 @@ struct BudgetWidgetView: View {
                 }
             case .systemMedium, .systemLarge:
                 MediumView(summary: summary, rows: family == .systemLarge ? 8 : 3)
-                    .overlay(alignment: .topTrailing) { AddButton() }
             default:
                 SmallView(summary: summary)
-                    .overlay(alignment: .topTrailing) { AddButton() }
             }
         } else {
             VStack(spacing: 6) {
@@ -73,7 +71,7 @@ private struct AddButton: View {
     var body: some View {
         Link(destination: addExpenseURL) {
             Image(systemName: "plus.circle.fill")
-                .font(.title2)
+                .font(.title3)
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.tint)
         }
@@ -86,9 +84,15 @@ private struct SmallView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(summary.month.formatted(.dateTime.month(.wide)))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+            // The "+" sits in this header row, so in the medium and large widgets it
+            // stays in the left column instead of covering the category list.
+            HStack(alignment: .center) {
+                Text(summary.month.formatted(.dateTime.month(.wide)))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                AddButton()
+            }
             Spacer()
             Text(Money.format(summary.totalRemainingCents, showCents: false))
                 .font(.system(.title, design: .rounded).bold())
