@@ -1,0 +1,45 @@
+name: Upload Screenshots
+
+# Uploads the screenshots committed in fastlane/screenshots/en-US to App Store
+# Connect, replacing the current set for the version in project.yml. Runs when those
+# files change on main, or on demand.
+#
+# File names decide the slot: fastlane picks the device size from the pixel size, and
+# names containing "iMessage" go to the iMessage app section.
+on:
+  push:
+    branches: [main]
+    paths: ['fastlane/screenshots/**']
+  workflow_dispatch:
+
+concurrency:
+  group: upload-screenshots
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Upload to App Store Connect
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Work out version
+        id: version
+        run: |
+          VERSION=$(grep -E '^\s+MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Uploading screenshots for version $VERSION:"
+          ls -la fastlane/screenshots/en-US
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      - name: Upload
+        run: bundle exec fastlane upload_screenshots version:"${{ steps.version.outputs.version }}"
