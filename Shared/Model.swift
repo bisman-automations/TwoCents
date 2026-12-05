@@ -151,11 +151,18 @@ enum ExpenseSource: String, CaseIterable, Sendable {
 enum BudgetModel {
     /// The current model. One instance per process: loading a second copy that maps to
     /// the same classes makes Core Data warn that several entities claim the class.
-    static let shared: NSManagedObjectModel = make(version: 2)
+    static let shared: NSManagedObjectModel = locked(make(version: 2))
 
     /// The 1.0 model, kept so stores created by 1.0 can be migrated. It isn't mapped to
     /// the model classes, so it doesn't clash with `shared`.
-    static let v1: NSManagedObjectModel = make(version: 1)
+    static let v1: NSManagedObjectModel = locked(make(version: 1))
+
+    /// A model becomes immutable once a coordinator uses it. Staged migration reads each
+    /// model's version checksum, which Core Data refuses to compute for an editable model.
+    private static func locked(_ model: NSManagedObjectModel) -> NSManagedObjectModel {
+        _ = NSPersistentStoreCoordinator(managedObjectModel: model)
+        return model
+    }
 
     /// Version history:
     /// - 1 (app 1.0): Household, BudgetCategory, Expense, MerchantRule
