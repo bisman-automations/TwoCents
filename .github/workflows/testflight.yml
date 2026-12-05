@@ -224,3 +224,9 @@ jobs:
 
       - name: Upload to App Store Connect
         run: bundle exec fastlane upload_screenshots version:"${{ steps.version.outputs.version }}"
+      - name: Upload iMessage screenshots
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography requests pillow
+          BUNDLE_ID=$(grep -E '^\s+APP_BUNDLE_ID:' project.yml | head -1 | awk '{print $2}')
+          "$RUNNER_TEMP/venv/bin/python" scripts/upload_imessage_screenshots.py "$BUNDLE_ID" "${{ steps.version.outputs.version }}"
