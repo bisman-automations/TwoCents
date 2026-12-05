@@ -16,7 +16,7 @@ extension Notification.Name {
 
 final class PersistenceController: @unchecked Sendable {
     /// In screenshot mode the store is in memory, so CI simulators never touch iCloud.
-    static let shared = PersistenceController(inMemory: ScreenshotMode.isActive)
+    static let shared = PersistenceController(inMemory: ScreenshotMode.isActive || AppConfig.isRunningTests)
 
     static let preview: PersistenceController = {
         let controller = PersistenceController(inMemory: true)
@@ -138,7 +138,7 @@ final class PersistenceController: @unchecked Sendable {
     /// Upgrades stores created by older app versions, one model version at a time.
     /// The models are built in code, so each stage names its source and destination model
     /// explicitly; Core Data infers the (lightweight) mapping.
-    private static func stagedMigrationManager() -> NSStagedMigrationManager {
+    static func stagedMigrationManager() -> NSStagedMigrationManager {
         let v1 = NSManagedObjectModelReference(model: BudgetModel.v1, versionChecksum: BudgetModel.v1.versionChecksum)
         let v2 = NSManagedObjectModelReference(model: BudgetModel.shared, versionChecksum: BudgetModel.shared.versionChecksum)
         return NSStagedMigrationManager([NSCustomMigrationStage(migratingFrom: v1, to: v2)])

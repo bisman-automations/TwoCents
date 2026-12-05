@@ -185,6 +185,7 @@ targets:
     platform: iOS
     sources:
       - Tests/TransactionImportTests.swift
+      - Tests/MigrationTests.swift
       - path: Tests/Fixtures
         buildPhase: resources
     settings:
