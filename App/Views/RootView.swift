@@ -7,6 +7,10 @@ struct RootView: View {
 
     @AppStorage(AppConfig.spenderNameKey, store: AppConfig.sharedDefaults)
     private var spenderName = ""
+    // Observed so switching budgets in Settings redraws everything.
+    @AppStorage(AppConfig.selectedHouseholdKey, store: AppConfig.sharedDefaults)
+    private var selectedHousehold = ""
+    @ObservedObject private var joining = ShareAcceptance.shared
 
     var body: some View {
         Group {
@@ -21,6 +25,27 @@ struct RootView: View {
             }
         }
         .animation(.default, value: households.count)
+        .overlay(alignment: .top) {
+            if case .joining(let title) = joining.phase {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Joining “\(title)”…").font(.subheadline.weight(.medium))
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.regularMaterial, in: Capsule())
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.default, value: joining.phase)
+        .alert("Couldn't join the budget", isPresented: Binding(
+            get: { if case .failed = joining.phase { true } else { false } },
+            set: { if !$0 { joining.phase = .idle } }
+        )) {
+            Button("OK") { joining.phase = .idle }
+        } message: {
+            if case .failed(let message) = joining.phase { Text(message) }
+        }
     }
 }
 

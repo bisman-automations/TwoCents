@@ -24,6 +24,14 @@ enum AppConfig {
     }
 
     static let spenderNameKey = "spenderName"
+    static let selectedHouseholdKey = "selectedHouseholdID"
+
+    /// The budget to show when more than one is on this iPhone (for example your own
+    /// and one your spouse shared with you). nil means pick automatically.
+    static var selectedHouseholdID: String? {
+        get { sharedDefaults.string(forKey: selectedHouseholdKey).flatMap { $0.isEmpty ? nil : $0 } }
+        set { sharedDefaults.set(newValue ?? "", forKey: selectedHouseholdKey) }
+    }
 
     /// The name shown on expenses this person logs ("Donavan", "Gianna", …).
     /// Stored per device, so each spouse sets their own.

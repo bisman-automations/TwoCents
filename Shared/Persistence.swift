@@ -245,6 +245,33 @@ final class PersistenceController: @unchecked Sendable {
         return lines.joined(separator: "\n\n")
     }
 
+    /// Deletes a budget you own (for everyone it's shared with), or leaves a budget that
+    /// was shared with you. Shared budgets live in their own CloudKit zone, so the whole
+    /// zone is purged; an unshared budget is deleted like any other object.
+    @MainActor
+    func deleteOrLeave(_ household: Household) async throws {
+        let wasSelected = AppConfig.selectedHouseholdID == household.id?.uuidString
+        if let share = existingShare(for: household), let store = household.objectID.persistentStore {
+            try await container.purgeObjectsAndRecordsInZone(with: share.recordID.zoneID, in: store)
+            container.viewContext.refreshAllObjects()
+        } else {
+            container.viewContext.delete(household)
+            try container.viewContext.save()
+        }
+        if wasSelected { AppConfig.selectedHouseholdID = nil }
+        BudgetStore.refreshSnapshot()
+        NotificationCenter.default.post(name: .budgetDataChanged, object: nil)
+    }
+
+    /// Households in the shared store, i.e. budgets someone else shared with you.
+    @MainActor
+    func sharedHouseholds() -> [Household] {
+        guard let sharedStore else { return [] }
+        let request = Household.request()
+        request.affectedStores = [sharedStore]
+        return (try? container.viewContext.fetch(request)) ?? []
+    }
+
     /// Called when your spouse taps the invite link you sent them.
     func acceptShare(_ metadata: CKShare.Metadata) async throws {
         guard let sharedStore else { return }

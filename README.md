@@ -51,6 +51,7 @@ See what's left this month on your Home Screen (small, medium and large) or Lock
 1. **Set your name.** It appears on the expenses you log.
 2. **Create your budget.** Two Cents starts you with common categories. Change the limits or add your own under **Settings → Categories & Limits**.
 3. **Invite your spouse.** Go to **Settings → Invite Spouse** and send the invite in Messages. When they open it, your budget shows up on their phone.
+   If your spouse already created a budget of their own, that's fine. Opening your invite switches them to the shared budget, and they can delete their old one under **Settings → Budgets** (swipe left). Leaving a shared budget, or deleting one you own, works the same way.
 4. **Add Two Cents to your conversation.** In your Messages thread, tap **＋**, then **More**, then **Two Cents**.
 
 ### Setting up Apple Pay logging

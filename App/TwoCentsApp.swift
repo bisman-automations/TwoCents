@@ -66,12 +66,6 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     }
 
     private func accept(_ metadata: CKShare.Metadata) {
-        Task {
-            do {
-                try await PersistenceController.shared.acceptShare(metadata)
-            } catch {
-                print("Accepting share failed: \(error)")
-            }
-        }
+        Task { @MainActor in ShareAcceptance.shared.accept(metadata) }
     }
 }
