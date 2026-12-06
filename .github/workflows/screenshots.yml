@@ -9,6 +9,10 @@ name: Screenshots
 # GitHub reads workflow_run triggers from the default branch only, so the automatic
 # start works once this file is on main.
 on:
+  # On release branches, a commit whose message contains [screenshots] captures them
+  # without uploading (GitHub only offers "Run workflow" for workflows on main).
+  push:
+    branches: ['release/**']
   workflow_run:
     workflows: [TestFlight]
     types: [completed]
@@ -31,7 +35,10 @@ jobs:
     name: App Store screenshots
     # The images are always attached to the run as an artifact, even if the
     # App Store Connect upload step doesn't succeed.
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+          || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+          || (github.event_name == 'push' && contains(github.event.head_commit.message, '[screenshots]')) }}
     runs-on: xcode-27
     timeout-minutes: 120
     env:
@@ -148,16 +155,16 @@ jobs:
           if-no-files-found: warn
 
       - uses: ruby/setup-ruby@v1
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.upload }}
+        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.upload) }}
         with:
           ruby-version: '3.4'
           bundler-cache: true
 
       - name: Upload to App Store Connect
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.upload }}
+        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.upload) }}
         run: bundle exec fastlane upload_screenshots version:"${{ steps.version.outputs.version }}"
       - name: Upload iMessage screenshots
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.upload }}
+        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.upload) }}
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography requests pillow

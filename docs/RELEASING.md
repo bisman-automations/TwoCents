@@ -95,7 +95,7 @@ From 1.3, Two Cents supports iPad (`TARGETED_DEVICE_FAMILY = 1,2`), so App Store
 
 **iPhone Duo:** the full-screen layout needs the iOS 27.1 SDK (Xcode 27.1); CI warns if the runner is older. The workflow also captures iPhone Duo screenshots, but fastlane doesn't upload that size yet, so they're saved in the run's artifact (`screenshots-duo`) for dragging into App Store Connect. Screenshots there add an "iPhone Duo" badge to the product page.
 
-To capture screenshots without uploading them (for example on a branch whose version doesn't exist in App Store Connect yet), run the Screenshots workflow by hand and untick **upload**.
+To capture screenshots without uploading them, run the Screenshots workflow by hand and untick **upload** (only possible once the workflow is on main), or push a commit to a `release/*` branch with `[screenshots]` in its message.
 
 ## Before the first submission
 
