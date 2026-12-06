@@ -54,7 +54,8 @@ enum AppleCardImporter {
                 switch t.transactionType {
                 case .refund: moneyIn = .refund
                 case .deposit, .interest, .dividend: moneyIn = .income
-                case .transfer, .billPayment, .loan: moneyIn = .skip
+                case .billPayment, .loan: moneyIn = .cardPayment
+                case .transfer: moneyIn = .skip
                 default: moneyIn = MoneyInKind.guess(description, isCardAccount: true)
                 }
             }

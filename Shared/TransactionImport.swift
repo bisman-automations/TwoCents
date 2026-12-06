@@ -56,22 +56,35 @@ enum CSV {
 /// category's spending, and a card payment or transfer is skipped (the purchases it pays
 /// for are already in the budget).
 enum MoneyInKind: String, CaseIterable, Sendable {
-    case skip, income, refund
+    case income, refund, cardPayment, skip
 
     var label: String {
         switch self {
-        case .skip: "Skip"
         case .income: "Income"
         case .refund: "Refund"
+        case .cardPayment: "Card Payment"
+        case .skip: "Skip"
         }
+    }
+
+    /// Card payments and skipped rows aren't added: a card payment just pays for
+    /// purchases that are already in the budget.
+    var isImported: Bool { self == .income || self == .refund }
+
+    /// Money leaving a bank account to pay off a credit card.
+    static func looksLikeCardPayment(_ text: String) -> Bool {
+        let t = text.lowercased()
+        return ["card payment", "credit card", "crd pmt", "card pmt", "autopay", "applecard", "apple card",
+                "epayment", "e-payment", "payment to", "online pmt"].contains { t.contains($0) }
     }
 
     /// A best guess from the transaction's type and description.
     static func guess(_ text: String, isCardAccount: Bool) -> MoneyInKind {
         let t = text.lowercased()
         func has(_ words: [String]) -> Bool { words.contains { t.contains($0) } }
-        if has(["payment", "autopay", "transfer", "xfer", "thank you", "daily cash", "cash back",
-                "cashback", "reward", "zelle to", "venmo to"]) { return .skip }
+        if has(["payment", "autopay", "thank you"]) { return .cardPayment }
+        if has(["transfer", "xfer", "daily cash", "cash back", "cashback", "reward", "zelle to",
+                "venmo to"]) { return .skip }
         if has(["refund", "return", "credit", "adjustment", "reversal", "dispute"]) { return .refund }
         if has(["payroll", "direct dep", "dir dep", "salary", "paycheck", "deposit", "interest",
                 "dividend"]) { return .income }
@@ -94,6 +107,9 @@ struct ImportedTransaction: Identifiable, Hashable, Sendable {
     var card: String? = nil
     /// Set for money coming in (with the suggested handling); nil for spending.
     var moneyIn: MoneyInKind? = nil
+    /// Money out of a bank account that pays a credit card. Left unchecked by default:
+    /// the purchases it pays for are already in the budget (or come in from the card's own export).
+    var isCardPayment = false
 }
 
 struct ImportParseResult: Sendable {
@@ -199,7 +215,9 @@ enum TransactionImporter {
                 sourceCategory: value(row, categoryIndex), type: type,
                 purchasedBy: value(row, purchasedByIndex),
                 card: isAppleCard ? "Apple Card" : value(row, cardIndex).flatMap(cardLabel),
-                moneyIn: moneyIn))
+                moneyIn: moneyIn,
+                isCardPayment: moneyIn == nil && !isCardAccount
+                    && MoneyInKind.looksLikeCardPayment("\(type ?? "") \(merchant) \(details)")))
         }
         if transactions.isEmpty && skipped == 0 { throw ImportError.empty }
         return ImportParseResult(transactions: transactions.sorted { $0.date > $1.date },
@@ -343,7 +361,7 @@ enum ImportMatcher {
                 ?? cardCategoryMatch(transaction.sourceCategory, in: household, categories: categories)
             let kind = transaction.moneyIn
             return ImportCandidate(transaction: transaction, status: status,
-                                   include: status == .new && kind != .skip,
+                                   include: status == .new && (kind?.isImported ?? true) && !transaction.isCardPayment,
                                    categoryID: category?.id, spender: spender(for: transaction.purchasedBy),
                                    kind: kind)
         }
@@ -397,7 +415,7 @@ enum ImportMatcher {
         let fallback = BudgetStore.fallbackCategory(in: household)
         for candidate in chosen {
             let t = candidate.transaction
-            if candidate.kind == .skip { continue }
+            if let kind = candidate.kind, !kind.isImported { continue }
             if candidate.kind == .income {
                 try BudgetStore.addIncome(amountCents: t.amountCents, source: t.merchant, date: t.date,
                                           household: household, spender: candidate.spender,
@@ -418,6 +436,6 @@ enum ImportMatcher {
             if let purchasedBy = t.purchasedBy { rememberSpender(candidate.spender, for: purchasedBy) }
         }
         try BudgetStore.save()
-        return chosen.filter { $0.kind != .skip }.count
+        return chosen.filter { $0.kind?.isImported ?? true }.count
     }
 }

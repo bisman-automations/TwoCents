@@ -7,7 +7,7 @@ All notable changes to Two Cents are documented here.
 ### Added
 - **iPad**: Two Cents runs on iPad, with a sidebar, every orientation, Split View and Stage Manager, an extra-large Home Screen widget, and the Messages app on iPad. One purchase covers iPhone, iPad, Mac and Apple Watch.
 - **Which card**: every expense can say what it was paid with. Imports fill it in: Apple Card files and Apple Card/Apple Cash purchases are labeled automatically, bank files with a card or account column show the last four digits, and you can name a card ("Chase Freedom") in the import preview and Two Cents remembers it. Add or change it on any expense, filter Activity by card, and see totals by card in Reports and the CSV export.
-- **Money in from imports**: imports no longer drop credits. Paychecks and deposits can come in as income (for Left to Assign), returns as refunds that give money back to their category, and card payments and transfers are skipped by default, since the purchases they pay for are already in the budget. You choose for each one in the import preview. Expenses can also be marked as a refund by hand.
+- **Money in from imports**: imports no longer drop credits. Paychecks and deposits can come in as income (for Left to Assign), returns as refunds that give money back to their category, card payments are labeled Card Payment and not added (they pay for purchases already in the budget), and transfers are skipped. You choose for each one in the import preview. Expenses can also be marked as a refund by hand.
 - **iPhone Duo**: fills the inner display when unfolded and moves back to the outer display when folded. Lists keep a comfortable reading width on wide screens.
 
 ## [1.2.0] - Unreleased

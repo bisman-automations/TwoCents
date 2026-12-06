@@ -44,7 +44,7 @@ struct ImportPreviewView: View {
     @State private var importedCount: Int?
 
     private var categories: [BudgetCategory] { household.activeCategories }
-    private var chosen: [ImportCandidate] { candidates.filter { $0.include && $0.kind != .skip } }
+    private var chosen: [ImportCandidate] { candidates.filter { $0.include && ($0.kind?.isImported ?? true) } }
     private var spending: [ImportCandidate] { chosen.filter { !$0.isMoneyIn } }
 
     var body: some View {
@@ -134,7 +134,7 @@ struct ImportPreviewView: View {
                     } header: {
                         Text("Money In")
                     } footer: {
-                        Text("Income counts toward Left to Assign. A refund gives money back to its category. Skip card payments and transfers: the purchases they pay for are already in your budget.")
+                        Text("Income is money you earned, like a paycheck, and counts toward Left to Assign. A refund gives money back to its category. Card payments aren't added: they pay for purchases already in your budget. Skip transfers between your own accounts.")
                     }
                 }
             }
@@ -198,7 +198,7 @@ private struct MoneyInRow: View {
                 Spacer()
                 Text("+" + Money.format(candidate.transaction.amountCents))
                     .monospacedDigit()
-                    .foregroundStyle(candidate.kind == .skip ? Color.secondary : Color.green)
+                    .foregroundStyle(candidate.kind?.isImported == true ? Color.green : Color.secondary)
             }
             HStack(spacing: 6) {
                 Text(candidate.transaction.date.formatted(.dateTime.month(.abbreviated).day()))
@@ -209,7 +209,7 @@ private struct MoneyInRow: View {
             .font(.caption).foregroundStyle(.secondary)
             Picker("Handle as", selection: Binding(
                 get: { candidate.kind ?? .skip },
-                set: { candidate.kind = $0; candidate.include = $0 != .skip })) {
+                set: { candidate.kind = $0; candidate.include = $0.isImported })) {
                 ForEach(MoneyInKind.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
@@ -226,7 +226,7 @@ private struct MoneyInRow: View {
             }
         }
         .padding(.vertical, 2)
-        .opacity(candidate.kind == .skip ? 0.6 : 1)
+        .opacity(candidate.kind?.isImported == true ? 1 : 0.6)
     }
 }
 
@@ -258,7 +258,9 @@ private struct ImportRow: View {
                     Text(candidate.transaction.date.formatted(.dateTime.month(.abbreviated).day()))
                     Text("·")
                     Text(candidate.spender)
-                    if candidate.status == .possibleDuplicate {
+                    if candidate.transaction.isCardPayment {
+                        Text("· Card payment, not counted").foregroundStyle(.orange)
+                    } else if candidate.status == .possibleDuplicate {
                         Text("· Possible duplicate").foregroundStyle(.orange)
                     } else if candidate.status == .alreadyImported {
                         Text("· Already imported").foregroundStyle(.orange)

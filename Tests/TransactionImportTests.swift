@@ -20,8 +20,8 @@ final class TransactionImportTests: XCTestCase {
         let purchases = result.transactions.filter { $0.moneyIn == nil }
         XCTAssertEqual(purchases.count, 5)
         XCTAssertEqual(result.skipped, 0)
-        XCTAssertEqual(result.transactions.first { $0.type == "Payment" }?.moneyIn, .skip,
-                       "A card payment is skipped by default")
+        XCTAssertEqual(result.transactions.first { $0.type == "Payment" }?.moneyIn, .cardPayment,
+                       "A card payment isn't income")
         let credit = try XCTUnwrap(result.transactions.first { $0.type == "Credit" })
         XCTAssertEqual(credit.moneyIn, .refund, "A return defaults to a refund")
         XCTAssertEqual(credit.amountCents, 1_200)
@@ -73,8 +73,20 @@ final class TransactionImportTests: XCTestCase {
         XCTAssertEqual(result.transactions.first { $0.moneyIn != nil }?.moneyIn, .refund)
     }
 
+    func testBankPaymentToCardIsLeftOut() throws {
+        let csv = """
+        Date,Description,Amount
+        2026-12-01,CHASE CREDIT CRD AUTOPAY,-850.00
+        2026-12-02,GROCERY MART,-40.00
+        """
+        let result = try TransactionImporter.parse(csv)
+        XCTAssertEqual(result.transactions.first { $0.amountCents == 85_000 }?.isCardPayment, true)
+        XCTAssertEqual(result.transactions.first { $0.amountCents == 4_000 }?.isCardPayment, false)
+    }
+
     func testMoneyInGuesses() {
-        XCTAssertEqual(MoneyInKind.guess("Payment Thank You", isCardAccount: true), .skip)
+        XCTAssertEqual(MoneyInKind.guess("Payment Thank You", isCardAccount: true), .cardPayment)
+        XCTAssertFalse(MoneyInKind.cardPayment.isImported)
         XCTAssertEqual(MoneyInKind.guess("Daily Cash", isCardAccount: true), .skip)
         XCTAssertEqual(MoneyInKind.guess("Online Transfer to Savings", isCardAccount: false), .skip)
         XCTAssertEqual(MoneyInKind.guess("ACME CORP PAYROLL", isCardAccount: false), .income)
