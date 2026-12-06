@@ -19,12 +19,13 @@ struct ExpenseEditorView: View {
     @State private var splitting = false
     @State private var knownTags: [String] = []
     @State private var card = ""
+    @State private var isRefund = false
     @State private var knownCards: [String] = []
     @FocusState private var amountFocused: Bool
 
     private var categories: [BudgetCategory] { BudgetStore.categories(in: household) }
     private var canEdit: Bool { expense.map { PersistenceController.shared.canEdit($0) } ?? true }
-    private var cents: Int64? { Money.cents(from: amountText) }
+    private var cents: Int64? { Money.cents(from: amountText).map { isRefund ? -$0 : $0 } }
 
     var body: some View {
         NavigationStack {
@@ -35,6 +36,9 @@ struct ExpenseEditorView: View {
                         .font(.system(size: 44, weight: .bold, design: .rounded))
                         .multilineTextAlignment(.center)
                         .focused($amountFocused)
+                    Toggle("Refund or return", isOn: $isRefund)
+                } footer: {
+                    if isRefund { Text("A refund gives the money back to its category.") }
                 }
                 Section("Category") {
                     CategoryGrid(categories: categories, selection: $categoryID) {
@@ -135,7 +139,8 @@ struct ExpenseEditorView: View {
             amountFocused = true
             return
         }
-        amountText = Money.plain(expense.amountCents)
+        amountText = Money.plain(abs(expense.amountCents))
+        isRefund = expense.amountCents < 0
         merchant = expense.merchant ?? ""
         note = expense.note ?? ""
         date = expense.date ?? .now

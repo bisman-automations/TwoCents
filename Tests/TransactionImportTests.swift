@@ -17,8 +17,16 @@ final class TransactionImportTests: XCTestCase {
     func testAppleCardExport() throws {
         let result = try TransactionImporter.parse(try fixture("apple-card-sample"))
         XCTAssertEqual(result.formatName, "Apple Card")
-        XCTAssertEqual(result.transactions.count, 5, "Purchases only")
-        XCTAssertEqual(result.skipped, 2, "The payment and the credit are skipped")
+        let purchases = result.transactions.filter { $0.moneyIn == nil }
+        XCTAssertEqual(purchases.count, 5)
+        XCTAssertEqual(result.skipped, 0)
+        XCTAssertEqual(result.transactions.first { $0.type == "Payment" }?.moneyIn, .skip,
+                       "A card payment is skipped by default")
+        let credit = try XCTUnwrap(result.transactions.first { $0.type == "Credit" })
+        XCTAssertEqual(credit.moneyIn, .refund, "A return defaults to a refund")
+        XCTAssertEqual(credit.amountCents, 1_200)
+        XCTAssertTrue(credit.id.hasPrefix("csvin:"))
+        XCTAssertEqual(purchases.first?.card, "Apple Card")
 
         let electronics = try XCTUnwrap(result.transactions.first { $0.merchant == "Electronics Store" })
         XCTAssertEqual(electronics.amountCents, 167_679, "Thousands separator handled")
@@ -29,8 +37,8 @@ final class TransactionImportTests: XCTestCase {
 
         let gear = try XCTUnwrap(result.transactions.first { $0.merchant == "Outdoor Gear Co" })
         XCTAssertTrue(gear.details.contains("\"WINTER\" SALE"), "Quoted description kept intact")
-        XCTAssertTrue(result.transactions.allSatisfy { $0.id.hasPrefix("csv:") })
-        XCTAssertEqual(Set(result.transactions.map(\.id)).count, 5, "IDs are unique")
+        XCTAssertTrue(purchases.allSatisfy { $0.id.hasPrefix("csv:") })
+        XCTAssertEqual(Set(result.transactions.map(\.id)).count, 7, "IDs are unique")
     }
 
     func testImportIDsAreStable() throws {
@@ -47,9 +55,11 @@ final class TransactionImportTests: XCTestCase {
         2026-12-03,HARDWARE STORE 555 MAIN,-61.20
         """
         let result = try TransactionImporter.parse(csv)
-        XCTAssertEqual(result.transactions.map(\.amountCents).sorted(), [450, 6120])
-        XCTAssertEqual(result.skipped, 1, "The deposit isn't spending")
-        XCTAssertEqual(result.transactions.first { $0.amountCents == 450 }?.merchant, "Coffee Shop")
+        let spending = result.transactions.filter { $0.moneyIn == nil }
+        XCTAssertEqual(spending.map(\.amountCents).sorted(), [450, 6120])
+        XCTAssertEqual(result.transactions.first { $0.amountCents == 250_000 }?.moneyIn, .income,
+                       "A payroll deposit defaults to income")
+        XCTAssertEqual(spending.first { $0.amountCents == 450 }?.merchant, "Coffee Shop")
     }
 
     func testDebitColumn() throws {
@@ -59,7 +69,17 @@ final class TransactionImportTests: XCTestCase {
         12/02/2026,Refund,,10.00
         """
         let result = try TransactionImporter.parse(csv)
-        XCTAssertEqual(result.transactions.map(\.amountCents), [2510])
+        XCTAssertEqual(result.transactions.filter { $0.moneyIn == nil }.map(\.amountCents), [2510])
+        XCTAssertEqual(result.transactions.first { $0.moneyIn != nil }?.moneyIn, .refund)
+    }
+
+    func testMoneyInGuesses() {
+        XCTAssertEqual(MoneyInKind.guess("Payment Thank You", isCardAccount: true), .skip)
+        XCTAssertEqual(MoneyInKind.guess("Daily Cash", isCardAccount: true), .skip)
+        XCTAssertEqual(MoneyInKind.guess("Online Transfer to Savings", isCardAccount: false), .skip)
+        XCTAssertEqual(MoneyInKind.guess("ACME CORP PAYROLL", isCardAccount: false), .income)
+        XCTAssertEqual(MoneyInKind.guess("AMAZON MKTPLACE", isCardAccount: true), .refund)
+        XCTAssertEqual(MoneyInKind.guess("VENMO CASHOUT", isCardAccount: false), .income)
     }
 
     func testMissingColumnsExplainWhatsNeeded() {

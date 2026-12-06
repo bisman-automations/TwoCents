@@ -381,16 +381,18 @@ enum BudgetStore {
 
     @discardableResult
     static func addIncome(amountCents: Int64, source: String?, date: Date = .now,
-                          household: Household) throws -> Income {
+                          household: Household, spender: String? = nil, externalID: String? = nil,
+                          save shouldSave: Bool = true) throws -> Income {
         let income = insert(Income.self, near: household, in: context)
         income.id = UUID()
         income.amountCents = amountCents
         income.source = source?.trimmingCharacters(in: .whitespaces).nilIfEmpty
         income.date = date
         income.createdAt = .now
-        income.spenderName = AppConfig.spenderName.nilIfEmpty ?? "Someone"
+        income.spenderName = spender?.nilIfEmpty ?? AppConfig.spenderName.nilIfEmpty ?? "Someone"
+        income.externalID = externalID
         income.household = household
-        try save()
+        if shouldSave { try save() }
         return income
     }
 

@@ -44,21 +44,26 @@ struct ImportPreviewView: View {
     @State private var importedCount: Int?
 
     private var categories: [BudgetCategory] { household.activeCategories }
-    private var chosen: [ImportCandidate] { candidates.filter(\.include) }
+    private var chosen: [ImportCandidate] { candidates.filter { $0.include && $0.kind != .skip } }
+    private var spending: [ImportCandidate] { chosen.filter { !$0.isMoneyIn } }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     LabeledContent("File", value: pending.result.formatName)
-                    LabeledContent("Selected", value: "\(chosen.count) · \(Money.format(chosen.reduce(0) { $0 + $1.transaction.amountCents }))")
+                    LabeledContent("Spending", value: "\(spending.count) · \(Money.format(spending.reduce(0) { $0 + $1.transaction.amountCents }))")
+                    let moneyIn = chosen.filter(\.isMoneyIn)
+                    if !moneyIn.isEmpty {
+                        LabeledContent("Money in", value: "\(moneyIn.count) · \(Money.format(moneyIn.reduce(0) { $0 + $1.transaction.amountCents }))")
+                    }
                     let duplicates = candidates.filter { $0.status != .new }.count
                     if duplicates > 0 {
                         Text("\(duplicates) look like expenses already in your budget and are unchecked.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if pending.result.skipped > 0 {
-                        Text("\(pending.result.skipped) payments, credits or refunds were skipped.")
+                        Text("\(pending.result.skipped) rows couldn't be read and were skipped.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
@@ -112,9 +117,24 @@ struct ImportPreviewView: View {
                     }
                 }
 
-                Section("Transactions") {
+                Section("Spending") {
                     ForEach($candidates) { $candidate in
-                        ImportRow(candidate: $candidate, categories: categories)
+                        if !candidate.isMoneyIn {
+                            ImportRow(candidate: $candidate, categories: categories)
+                        }
+                    }
+                }
+                if candidates.contains(where: \.isMoneyIn) {
+                    Section {
+                        ForEach($candidates) { $candidate in
+                            if candidate.isMoneyIn {
+                                MoneyInRow(candidate: $candidate, categories: categories)
+                            }
+                        }
+                    } header: {
+                        Text("Money In")
+                    } footer: {
+                        Text("Income counts toward Left to Assign. A refund gives money back to its category. Skip card payments and transfers: the purchases they pay for are already in your budget.")
                     }
                 }
             }
@@ -161,6 +181,52 @@ struct ImportPreviewView: View {
         } catch {
             errorMessage = PersistenceController.describe(error)
         }
+    }
+}
+
+/// A credit in an import: choose Income, Refund or Skip.
+private struct MoneyInRow: View {
+    @Binding var candidate: ImportCandidate
+    let categories: [BudgetCategory]
+
+    private var category: BudgetCategory? { categories.first { $0.id == candidate.categoryID } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(candidate.transaction.merchant).font(.body.weight(.medium)).lineLimit(1)
+                Spacer()
+                Text("+" + Money.format(candidate.transaction.amountCents))
+                    .monospacedDigit()
+                    .foregroundStyle(candidate.kind == .skip ? Color.secondary : Color.green)
+            }
+            HStack(spacing: 6) {
+                Text(candidate.transaction.date.formatted(.dateTime.month(.abbreviated).day()))
+                if candidate.status == .alreadyImported {
+                    Text("· Already imported").foregroundStyle(.orange)
+                }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            Picker("Handle as", selection: Binding(
+                get: { candidate.kind ?? .skip },
+                set: { candidate.kind = $0; candidate.include = $0 != .skip })) {
+                ForEach(MoneyInKind.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if candidate.kind == .refund {
+                Menu {
+                    ForEach(categories) { option in
+                        Button("\(option.displayEmoji) \(option.displayName)") { candidate.categoryID = option.id }
+                    }
+                } label: {
+                    Text(category.map { "Back to \($0.displayEmoji) \($0.displayName)" } ?? "Choose category")
+                        .font(.caption.weight(.medium))
+                }
+            }
+        }
+        .padding(.vertical, 2)
+        .opacity(candidate.kind == .skip ? 0.6 : 1)
     }
 }
 

@@ -491,7 +491,8 @@ private struct MacBillEditor: View {
     }
 
     private func save() {
-        guard let cents = Money.cents(from: amount) else { return }
+        guard let positive = Money.cents(from: amount) else { return }
+        let cents = isRefund ? -positive : positive
         let category = household.activeCategories.first { $0.id == categoryID }
         if let bill {
             RecurringBills.update(bill, name: name, merchant: bill.merchant, amountCents: cents, dayOfMonth: day,
@@ -584,6 +585,7 @@ struct MacExpenseEditor: View {
     @State private var categoryID: UUID?
     @State private var tags = ""
     @State private var card = ""
+    @State private var isRefund = false
     @State private var receipt: Data?
     @State private var pickingReceipt = false
 
@@ -603,6 +605,7 @@ struct MacExpenseEditor: View {
                 }
             DatePicker("Date", selection: $date, displayedComponents: .date)
             TextField("Note", text: $note)
+            Toggle("Refund or return", isOn: $isRefund)
             TextField("Paid with", text: $card, prompt: Text("Card (optional)"))
             TextField("Tags", text: $tags, prompt: Text("vacation, christmas"))
             LabeledContent("Receipt") {
@@ -632,7 +635,7 @@ struct MacExpenseEditor: View {
         .padding(20).frame(width: 400)
         .onAppear {
             guard let expense else { return }
-            amount = Money.plain(expense.amountCents); merchant = expense.merchant ?? ""
+            amount = Money.plain(abs(expense.amountCents)); isRefund = expense.amountCents < 0; merchant = expense.merchant ?? ""
             note = expense.note ?? ""; date = expense.date ?? .now; categoryID = expense.category?.id
             tags = expense.tagList.joined(separator: ", "); receipt = expense.receiptImage
             card = expense.paymentCard ?? ""
@@ -640,7 +643,8 @@ struct MacExpenseEditor: View {
     }
 
     private func save() {
-        guard let cents = Money.cents(from: amount) else { return }
+        guard let positive = Money.cents(from: amount) else { return }
+        let cents = isRefund ? -positive : positive
         let category = household.activeCategories.first { $0.id == categoryID }
         if let expense {
             expense.receiptImage = receipt

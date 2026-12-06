@@ -176,6 +176,8 @@ final class Income: NSManagedObject, Identifiable {
     @NSManaged var date: Date?
     @NSManaged var createdAt: Date?
     @NSManaged var spenderName: String?
+    /// Set for imported income ("csvin:<hash>", "fk:<id>") so importing twice doesn't double it.
+    @NSManaged var externalID: String?
     @NSManaged var household: Household?
 
     static func request() -> NSFetchRequest<Income> { NSFetchRequest(entityName: "Income") }
@@ -284,7 +286,7 @@ enum BudgetModel {
     /// - 2 (app 1.1): BudgetCategory.rolloverEnabled, Expense.externalID, RecurringBill
     /// - 3 (app 1.2): Income, Goal, GoalContribution; BudgetCategory.incomePercent/isGiving;
     ///   Expense.tags/receiptImage/splitGroupID
-    /// - 4 (app 1.3): Expense.paymentCard
+    /// - 4 (app 1.3): Expense.paymentCard, Income.externalID
     ///
     /// Every change must stay CloudKit-compatible (optional or defaulted attributes,
     /// optional relationships with inverses) and lightweight-migratable (add, don't
@@ -473,6 +475,9 @@ enum BudgetModel {
                 gcHousehold, gcGoal,
             ]
             entities.append(contentsOf: [income, goal, contribution])
+            if version >= 4 {
+                income.properties.append(attribute("externalID", .stringAttributeType))
+            }
         }
 
         if version >= 4 {

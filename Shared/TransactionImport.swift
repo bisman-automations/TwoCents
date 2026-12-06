@@ -52,6 +52,34 @@ enum CSV {
 
 // MARK: - Imported rows
 
+/// What to do with money coming in: a paycheck counts as income, a return reduces a
+/// category's spending, and a card payment or transfer is skipped (the purchases it pays
+/// for are already in the budget).
+enum MoneyInKind: String, CaseIterable, Sendable {
+    case skip, income, refund
+
+    var label: String {
+        switch self {
+        case .skip: "Skip"
+        case .income: "Income"
+        case .refund: "Refund"
+        }
+    }
+
+    /// A best guess from the transaction's type and description.
+    static func guess(_ text: String, isCardAccount: Bool) -> MoneyInKind {
+        let t = text.lowercased()
+        func has(_ words: [String]) -> Bool { words.contains { t.contains($0) } }
+        if has(["payment", "autopay", "transfer", "xfer", "thank you", "daily cash", "cash back",
+                "cashback", "reward", "zelle to", "venmo to"]) { return .skip }
+        if has(["refund", "return", "credit", "adjustment", "reversal", "dispute"]) { return .refund }
+        if has(["payroll", "direct dep", "dir dep", "salary", "paycheck", "deposit", "interest",
+                "dividend"]) { return .income }
+        // Money onto a card is usually a return; into a bank account, usually income.
+        return isCardAccount ? .refund : .income
+    }
+}
+
 /// One transaction read from a bank or card export, before it becomes an expense.
 struct ImportedTransaction: Identifiable, Hashable, Sendable {
     let id: String            // stable "csv:…" ID, stored in Expense.externalID
@@ -64,6 +92,8 @@ struct ImportedTransaction: Identifiable, Hashable, Sendable {
     let purchasedBy: String?
     /// The card or account it was charged to, if the file says ("Apple Card", "••1234").
     var card: String? = nil
+    /// Set for money coming in (with the suggested handling); nil for spending.
+    var moneyIn: MoneyInKind? = nil
 }
 
 struct ImportParseResult: Sendable {
@@ -93,14 +123,16 @@ enum TransactionImporter {
     private static let detailColumns = ["description", "memo", "details", "transaction description"]
     private static let amountColumns = ["amount (usd)", "amount", "transaction amount"]
     private static let debitColumns = ["debit", "withdrawal", "withdrawals"]
+    private static let creditColumns = ["credit", "deposit", "deposits"]
     private static let categoryColumns = ["category"]
     private static let typeColumns = ["type", "transaction type"]
     private static let purchasedByColumns = ["purchased by", "card member", "cardholder", "card holder"]
     private static let cardColumns = ["card no.", "card number", "card", "card last 4", "last 4", "account",
                                       "account number", "account name", "account #"]
 
-    /// Transaction types that aren't spending.
-    private static let skippedTypes = ["payment", "credit", "refund", "return", "daily cash", "adjustment", "transfer"]
+    /// Transaction types that are money coming in rather than spending.
+    private static let moneyInTypes = ["payment", "credit", "refund", "return", "daily cash", "adjustment", "transfer",
+                                       "deposit", "interest"]
 
     static func parse(_ text: String) throws -> ImportParseResult {
         let rows = CSV.parse(text.replacingOccurrences(of: "\u{FEFF}", with: ""))
@@ -114,6 +146,7 @@ enum TransactionImporter {
         guard merchantIndex != nil || detailIndex != nil else { throw ImportError.missingColumns(["Merchant", "Description"]) }
         let amountIndex = column(amountColumns)
         let debitIndex = column(debitColumns)
+        let creditIndex = column(creditColumns)
         guard amountIndex != nil || debitIndex != nil else { throw ImportError.missingColumns(["Amount"]) }
         let categoryIndex = column(categoryColumns)
         let typeIndex = column(typeColumns)
@@ -121,6 +154,7 @@ enum TransactionImporter {
         let cardIndex = column(cardColumns)
 
         let isAppleCard = names.contains("purchased by") && names.contains("clearing date")
+        let isCardAccount = isAppleCard || purchasedByIndex != nil || column(cardColumns) != nil
 
         func value(_ row: [String], _ index: Int?) -> String? {
             guard let index, index < row.count else { return nil }
@@ -139,24 +173,33 @@ enum TransactionImporter {
         for row in rows.dropFirst() {
             guard let dateText = value(row, dateIndex), let date = parseDate(dateText) else { skipped += 1; continue }
             let type = value(row, typeIndex)
-            if let type, skippedTypes.contains(where: { type.lowercased().contains($0) }) { skipped += 1; continue }
+            let typeIsMoneyIn = type.map { t in moneyInTypes.contains { t.lowercased().contains($0) } } ?? false
 
-            var cents: Int64?
+            // Positive = spent, negative = money in.
+            var signed: Int64?
             if let debit = value(row, debitIndex).flatMap(parseAmount), debit != 0 {
-                cents = abs(debit)
+                signed = abs(debit)
+            } else if let credit = value(row, creditIndex).flatMap(parseAmount), credit != 0 {
+                signed = -abs(credit)
             } else if let amount = value(row, amountIndex).flatMap(parseAmount) {
-                cents = negativeMeansSpent ? -amount : amount
+                signed = negativeMeansSpent ? -amount : amount
             }
-            guard let cents, cents > 0 else { skipped += 1; continue }
+            guard var signedCents = signed, signedCents != 0 else { skipped += 1; continue }
+            if typeIsMoneyIn { signedCents = -abs(signedCents) }
+            let cents = abs(signedCents)
 
             let details = value(row, detailIndex) ?? ""
             let merchant = value(row, merchantIndex) ?? cleanMerchant(details)
-            let id = "csv:" + digest("\(dateText)|\(merchant)|\(details)|\(cents)")
+            let moneyIn: MoneyInKind? = signedCents < 0
+                ? MoneyInKind.guess("\(type ?? "") \(merchant) \(details)", isCardAccount: isCardAccount)
+                : nil
+            let id = (moneyIn == nil ? "csv:" : "csvin:") + digest("\(dateText)|\(merchant)|\(details)|\(cents)")
             transactions.append(ImportedTransaction(
                 id: id, date: date, merchant: merchant, details: details, amountCents: cents,
                 sourceCategory: value(row, categoryIndex), type: type,
                 purchasedBy: value(row, purchasedByIndex),
-                card: isAppleCard ? "Apple Card" : value(row, cardIndex).flatMap(cardLabel)))
+                card: isAppleCard ? "Apple Card" : value(row, cardIndex).flatMap(cardLabel),
+                moneyIn: moneyIn))
         }
         if transactions.isEmpty && skipped == 0 { throw ImportError.empty }
         return ImportParseResult(transactions: transactions.sorted { $0.date > $1.date },
@@ -227,8 +270,11 @@ struct ImportCandidate: Identifiable {
     var include: Bool
     var categoryID: UUID?
     var spender: String
+    /// For money coming in: income, refund or skip. nil for spending.
+    var kind: MoneyInKind? = nil
 
     var id: String { transaction.id }
+    var isMoneyIn: Bool { transaction.moneyIn != nil }
 }
 
 @MainActor
@@ -279,21 +325,27 @@ enum ImportMatcher {
                                             latest.addingTimeInterval(2 * 86_400) as NSDate)
             existing = (try? context.fetch(request)) ?? []
         }
-        let importedIDs = Set(existing.compactMap(\.externalID))
+        var importedIDs = Set(existing.compactMap(\.externalID))
+        let incomeRequest = Income.request()
+        incomeRequest.predicate = NSPredicate(format: "household == %@ AND externalID != nil", household)
+        importedIDs.formUnion(((try? context.fetch(incomeRequest)) ?? []).compactMap(\.externalID))
 
         return transactions.map { transaction in
             let status: ImportCandidate.Status
             if importedIDs.contains(transaction.id) {
                 status = .alreadyImported
-            } else if existing.contains(where: { isLikelySame($0, transaction) }) {
+            } else if transaction.moneyIn == nil, existing.contains(where: { isLikelySame($0, transaction) }) {
                 status = .possibleDuplicate
             } else {
                 status = .new
             }
             let category = BudgetStore.suggestedCategory(forMerchant: transaction.merchant, in: household)
                 ?? cardCategoryMatch(transaction.sourceCategory, in: household, categories: categories)
-            return ImportCandidate(transaction: transaction, status: status, include: status == .new,
-                                   categoryID: category?.id, spender: spender(for: transaction.purchasedBy))
+            let kind = transaction.moneyIn
+            return ImportCandidate(transaction: transaction, status: status,
+                                   include: status == .new && kind != .skip,
+                                   categoryID: category?.id, spender: spender(for: transaction.purchasedBy),
+                                   kind: kind)
         }
     }
 
@@ -345,8 +397,17 @@ enum ImportMatcher {
         let fallback = BudgetStore.fallbackCategory(in: household)
         for candidate in chosen {
             let t = candidate.transaction
+            if candidate.kind == .skip { continue }
+            if candidate.kind == .income {
+                try BudgetStore.addIncome(amountCents: t.amountCents, source: t.merchant, date: t.date,
+                                          household: household, spender: candidate.spender,
+                                          externalID: t.id, save: false)
+                continue
+            }
             let category = candidate.categoryID.flatMap { categoriesByID[$0] } ?? fallback
-            try BudgetStore.addExpense(amountCents: t.amountCents, category: category, merchant: t.merchant,
+            // A refund is saved as a negative expense, so it gives back to its category.
+            let amount = candidate.kind == .refund ? -t.amountCents : t.amountCents
+            try BudgetStore.addExpense(amountCents: amount, category: category, merchant: t.merchant,
                                        note: nil, date: t.date, source: t.id.hasPrefix("fk:") ? .financeKit : .imported,
                                        household: household,
                                        spender: candidate.spender, externalID: t.id,
@@ -357,6 +418,6 @@ enum ImportMatcher {
             if let purchasedBy = t.purchasedBy { rememberSpender(candidate.spender, for: purchasedBy) }
         }
         try BudgetStore.save()
-        return chosen.count
+        return chosen.filter { $0.kind != .skip }.count
     }
 }
