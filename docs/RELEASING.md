@@ -38,6 +38,21 @@ TestFlight and App Store builds use the **Production** CloudKit environment, whi
 
 Do this again whenever the data model changes. A Debug build's **Settings → Developer → Initialize CloudKit Schema** does the same thing from inside the app.
 
+## Data model changes
+
+The Core Data model is defined in code in `Shared/Model.swift` and versioned (`BudgetModel.v1`, `BudgetModel.shared`). To change it:
+
+1. Add a new version in `make(version:)`. Only *add* optional or defaulted attributes, entities and relationships; never rename or remove anything (CloudKit Production can't drop fields).
+2. Add a migration stage in `PersistenceController.stagedMigrationManager()`.
+3. Run `scripts/setup-cloudkit-schema.sh`, then deploy the CloudKit schema to Production **before** shipping the build.
+
+If a store ever fails to migrate, the app deletes the local copy and downloads everything from iCloud again.
+
+## Platforms
+
+- **iPhone**, with the **Apple Watch** app embedded: one archive and upload, done by the TestFlight workflow's main job.
+- **Mac**: a separate archive with the same bundle ID (universal purchase), done by the workflow's `mac` job. The app record in App Store Connect needs the **macOS** platform added once (App Store Connect → the app → Add Platform → macOS).
+
 ## Shipping a version
 
 1. Update `MARKETING_VERSION` in `project.yml` and add a section to `CHANGELOG.md`.
@@ -48,12 +63,12 @@ Do this again whenever the data model changes. A Debug build's **Settings → De
 
 ## Screenshots
 
-Every TestFlight run also runs a **screenshots** job. It launches the app in screenshot mode (an in-memory budget with demo data, no iCloud) on the newest iPhone Pro and Pro Max simulators. `UITests/ScreenshotTests.swift` captures:
+After every successful TestFlight run, the separate **Screenshots** workflow starts (you can also run it by hand from the Actions tab). It launches the app in screenshot mode (an in-memory budget with demo data, no iCloud) on the newest iPhone Pro and Pro Max simulators. `UITests/ScreenshotTests.swift` captures:
 
 - **App:** Budget, Activity, People, Add Expense
 - **iMessage:** the real Two Cents Messages views shown inside a Messages-style conversation
 
-The images are attached to the workflow run as **app-store-screenshots-X.Y.Z**, then uploaded to App Store Connect with `fastlane upload_screenshots`, replacing the previous set. That job is allowed to fail without failing the TestFlight run. If the upload step fails (for example, fastlane doesn't support a new screen size yet), download the artifact and drag the images into App Store Connect.
+The images are attached to the workflow run as **app-store-screenshots-X.Y.Z**, then uploaded to App Store Connect with `fastlane upload_screenshots`, replacing the previous set. Because it's a separate workflow, a screenshot problem never affects the TestFlight build. If the upload step fails (for example, fastlane doesn't support a new screen size yet), download the artifact and drag the images into App Store Connect.
 
 To change the demo data, edit `Shared/ScreenshotMode.swift`. To change which screens are captured, edit `UITests/ScreenshotTests.swift`.
 

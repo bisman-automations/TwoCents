@@ -10,6 +10,7 @@ struct BudgetView: View {
         NavigationStack {
             MonthBudgetList(household: household, month: month)
                 .navigationTitle(household.displayName)
+                .navigationSubtitle(MonthPicker.label(for: month))
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         MonthPicker(month: $month)
@@ -25,16 +26,36 @@ struct BudgetView: View {
 
 struct MonthPicker: View {
     @Binding var month: Date
+    @State private var showingJump = false
+
+    /// "December 2026"
+    static func label(for month: Date) -> String {
+        month.formatted(.dateTime.month(.wide).year())
+    }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-            Text(month.formatted(.dateTime.month(.abbreviated).year()))
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
+                .accessibilityLabel("Previous month")
+            Button { showingJump = true } label: {
+                Text(month.formatted(.dateTime.month(.abbreviated).year()))
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()   // keep the toolbar from squeezing the month out
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Self.label(for: month))
+            .accessibilityHint("Choose a month")
+            .popover(isPresented: $showingJump) {
+                MonthJumpGrid(month: $month) { showingJump = false }
+                    .presentationCompactAdaptation(.popover)
+            }
             Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                .accessibilityLabel("Next month")
                 .disabled(Calendar.current.isDate(month, equalTo: .now, toGranularity: .month))
         }
+        .padding(.horizontal, 4)
     }
 
     private func shift(_ months: Int) {
@@ -89,6 +110,9 @@ private struct MonthBudgetList: View {
                     }
                 }
             }
+            if Calendar.current.isDate(month, equalTo: .now, toGranularity: .month) {
+                UpcomingBillsSection(household: household)
+            }
         }
     }
 
@@ -109,9 +133,17 @@ private struct MonthBudgetList: View {
 struct TotalCard: View {
     let summary: MonthSummary
 
+    /// "Left in December" / "Over budget in November 2025".
+    private var headline: String {
+        let calendar = Calendar.current
+        let sameYear = calendar.isDate(summary.month, equalTo: .now, toGranularity: .year)
+        let name = summary.month.formatted(sameYear ? .dateTime.month(.wide) : .dateTime.month(.wide).year())
+        return summary.totalRemainingCents >= 0 ? "Left in \(name)" : "Over budget in \(name)"
+    }
+
     var body: some View {
         VStack(spacing: 12) {
-            Text(summary.totalRemainingCents >= 0 ? "Left this month" : "Over budget")
+            Text(headline)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.secondary)
             Text(Money.format(abs(summary.totalRemainingCents), showCents: false))
@@ -151,7 +183,7 @@ struct CategoryRow: View {
                 HStack {
                     Text(row.name).font(.body.weight(.medium))
                     Spacer()
-                    if row.limitCents > 0 {
+                    if row.limitCents > 0 || row.carryCents != 0 {
                         Text(row.isOver
                              ? "\(Money.format(-row.remainingCents, showCents: false)) over"
                              : "\(Money.format(row.remainingCents, showCents: false)) left")
@@ -162,10 +194,12 @@ struct CategoryRow: View {
                             .font(.subheadline.weight(.semibold))
                     }
                 }
-                if row.limitCents > 0 {
+                if row.limitCents > 0 || row.carryCents != 0 {
                     ProgressView(value: row.progress)
                         .tint(row.isOver ? .red : (row.progress > 0.85 ? .orange : .accentColor))
-                    Text("\(Money.format(row.spentCents, showCents: false)) of \(Money.format(row.limitCents, showCents: false))")
+                    Text(row.carryCents == 0
+                         ? "\(Money.format(row.spentCents, showCents: false)) of \(Money.format(row.limitCents, showCents: false))"
+                         : "\(Money.format(row.spentCents, showCents: false)) of \(Money.format(row.availableCents, showCents: false)) · \(row.carryCents > 0 ? "+" : "−")\(Money.format(abs(row.carryCents), showCents: false)) rolled over")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

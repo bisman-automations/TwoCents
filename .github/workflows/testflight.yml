@@ -1,7 +1,8 @@
 name: TestFlight
 
-# Archives a signed Release build and uploads it to App Store Connect, where it shows up
-# in TestFlight once Apple finishes processing it (usually 5–15 minutes).
+# Archives signed Release builds and uploads them to App Store Connect, where they show
+# up in TestFlight once Apple finishes processing (usually 5–15 minutes): the iPhone app
+# (with its embedded Apple Watch app) and the Mac app.
 #
 # Runs when you push a version tag (v1.0.0 → version 1.0.0), or on demand from the
 # Actions tab. The build number is the workflow run number, so it always goes up.
@@ -70,6 +71,10 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
+      # The archive is signed ad hoc (entitlements included) so it needs no certificate.
+      # The export step below re-signs it with Apple's cloud-managed distribution
+      # certificate. Archiving with automatic signing made every fresh runner create a new
+      # Apple Development certificate until the account hit Apple's limit.
       - name: Archive
         run: |
           set -o pipefail
@@ -79,15 +84,19 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/TwoCents.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            PROVISIONING_PROFILE_SPECIFIER= \
             MARKETING_VERSION="${{ steps.version.outputs.version }}" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | xcbeautify --renderer github-actions || exit 1
+
+      - name: Show signed entitlements
+        run: |
+          APP=$(find "$RUNNER_TEMP/TwoCents.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
+          codesign -d --entitlements - --xml "$APP" | plutil -p - || true
 
       - name: Upload to App Store Connect
         run: |
@@ -126,18 +135,20 @@ jobs:
         if: always()
         run: rm -f "$KEY_PATH"
 
-  screenshots:
-    name: App Store screenshots
-    # Runs alongside the upload. A screenshot problem never fails the TestFlight run:
-    # the images are always attached to the run as an artifact, even if the
-    # App Store Connect upload step doesn't succeed.
+
+  mac:
+    name: Mac app archive & upload
+    # The Mac app shares the iPhone app's bundle ID (universal purchase). It needs the
+    # macOS platform added to the app in App Store Connect; until then this job fails
+    # without affecting the iPhone build.
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 45
     continue-on-error: true
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
 
@@ -153,94 +164,73 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Write API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s' "$ASC_KEY_P8" > "$KEY_PATH"
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
       - name: Generate project
         run: xcodegen generate
 
-      - name: Pick simulators
-        id: sims
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, re, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          ios = sorted((k for k in data["devices"] if "iOS" in k),
-                       key=lambda k: [int(x) for x in re.findall(r"\d+", k)])
-          devices = [d for k in reversed(ios) for d in data["devices"][k]]
-          def pick(pattern):
-              found = sorted((d for d in devices if re.fullmatch(pattern, d["name"])),
-                             key=lambda d: [int(x) for x in re.findall(r"\d+", d["name"])], reverse=True)
-              return found[0] if found else None
-          medium = pick(r"iPhone \d+ Pro")          # Dynamic Island, medium display (required)
-          large = pick(r"iPhone \d+ Pro Max")       # Dynamic Island, large display
-          for label, dev in (("medium", medium), ("large", large)):
-              print(f"{label}_udid={dev['udid'] if dev else ''}")
-              print(f"{label}_name={dev['name'] if dev else ''}")
-          PY
-          cat "$GITHUB_OUTPUT"
-
-      - name: Build for testing
+      # The archive is signed ad hoc (entitlements included) so it needs no certificate.
+      # The export step below re-signs it with Apple's cloud-managed distribution
+      # certificate. Archiving with automatic signing made every fresh runner create a new
+      # Apple Development certificate until the account hit Apple's limit.
+      - name: Archive
         run: |
           set -o pipefail
-          # Build once for the simulator; each device then runs the tests without rebuilding.
-          xcodebuild build-for-testing \
+          xcodebuild archive \
             -project TwoCents.xcodeproj \
-            -scheme TwoCents \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGNING_ALLOWED=NO \
+            -scheme TwoCentsMac \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -archivePath "$RUNNER_TEMP/TwoCentsMac.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            MARKETING_VERSION="${{ steps.version.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | xcbeautify --renderer github-actions || exit 1
 
-      - name: Capture screenshots
-        timeout-minutes: 40
+      - name: Show signed entitlements
         run: |
-          set -o pipefail
-          rm -rf fastlane/screenshots/en-US
-          mkdir -p fastlane/screenshots/en-US
-          for size in medium large; do
-            if [ "$size" = medium ]; then UDID="${{ steps.sims.outputs.medium_udid }}"; else UDID="${{ steps.sims.outputs.large_udid }}"; fi
-            [ -z "$UDID" ] && { echo "::warning::No $size iPhone simulator found"; continue; }
-            xcrun simctl boot "$UDID" || true
-            xcrun simctl bootstatus "$UDID" -b
-            xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
-              --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
-            xcrun simctl ui "$UDID" appearance light
-            xcodebuild test-without-building \
-              -project TwoCents.xcodeproj \
-              -scheme TwoCents \
-              -destination "id=$UDID" \
-              -derivedDataPath "$RUNNER_TEMP/dd" \
-              -resultBundlePath "$RUNNER_TEMP/$size.xcresult" \
-              -only-testing:TwoCentsUITests/ScreenshotTests \
-              | xcbeautify --renderer github-actions || echo "::warning::Some screenshot tests failed on $size"
-            rm -rf "$RUNNER_TEMP/$size-attachments"
-            xcrun xcresulttool export attachments \
-              --path "$RUNNER_TEMP/$size.xcresult" \
-              --output-path "$RUNNER_TEMP/$size-attachments"
-            python3 scripts/collect_screenshots.py "$RUNNER_TEMP/$size-attachments" "$size" fastlane/screenshots/en-US
-            xcrun simctl shutdown "$UDID" || true
-          done
-          find fastlane/screenshots -type f | sort
-
-      - name: Save screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-store-screenshots-${{ steps.version.outputs.version }}
-          path: fastlane/screenshots/en-US
-          if-no-files-found: warn
-
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '3.4'
-          bundler-cache: true
+          APP=$(find "$RUNNER_TEMP/TwoCentsMac.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
+          codesign -d --entitlements - --xml "$APP" | plutil -p - || true
 
       - name: Upload to App Store Connect
-        run: bundle exec fastlane upload_screenshots version:"${{ steps.version.outputs.version }}"
-      - name: Upload iMessage screenshots
         run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography requests pillow
-          BUNDLE_ID=$(grep -E '^\s+APP_BUNDLE_ID:' project.yml | head -1 | awk '{print $2}')
-          "$RUNNER_TEMP/venv/bin/python" scripts/upload_imessage_screenshots.py "$BUNDLE_ID" "${{ steps.version.outputs.version }}"
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/TwoCentsMac.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export-mac" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | xcbeautify --renderer github-actions || exit 1
+
+      - name: Remove API key
+        if: always()
+        run: rm -f "$KEY_PATH"

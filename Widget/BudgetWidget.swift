@@ -1,5 +1,8 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
+
+private let addExpenseURL = URL(string: "twocents://add")!
 
 struct BudgetEntry: TimelineEntry {
     let date: Date
@@ -63,14 +66,33 @@ struct BudgetWidgetView: View {
     }
 }
 
+/// Tapping "+" opens Two Cents straight to the Add Expense sheet.
+private struct AddButton: View {
+    var body: some View {
+        Link(destination: addExpenseURL) {
+            Image(systemName: "plus.circle.fill")
+                .font(.title3)
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.tint)
+        }
+        .accessibilityLabel("Log expense")
+    }
+}
+
 private struct SmallView: View {
     let summary: MonthSummary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(summary.month.formatted(.dateTime.month(.wide)))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+            // The "+" sits in this header row, so in the medium and large widgets it
+            // stays in the left column instead of covering the category list.
+            HStack(alignment: .center) {
+                Text(summary.month.formatted(.dateTime.month(.wide)))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                AddButton()
+            }
             Spacer()
             Text(Money.format(summary.totalRemainingCents, showCents: false))
                 .font(.system(.title, design: .rounded).bold())
@@ -135,10 +157,24 @@ struct BudgetWidget: Widget {
     }
 }
 
+/// Control Center / Lock Screen / Action button control that opens Add Expense.
+struct QuickLogControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "QuickLogControl") {
+            ControlWidgetButton(action: OpenAddExpenseIntent()) {
+                Label("Log Expense", systemImage: "dollarsign.circle.fill")
+            }
+        }
+        .displayName("Log Expense")
+        .description("Open Two Cents ready to log an expense.")
+    }
+}
+
 @main
 struct TwoCentsWidgetBundle: WidgetBundle {
     var body: some Widget {
         BudgetWidget()
+        QuickLogControl()
     }
 }
 

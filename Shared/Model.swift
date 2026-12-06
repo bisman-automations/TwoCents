@@ -16,6 +16,7 @@ final class Household: NSManagedObject, Identifiable {
     @NSManaged var categories: NSSet?
     @NSManaged var expenses: NSSet?
     @NSManaged var merchantRules: NSSet?
+    @NSManaged var recurringBills: NSSet?
 
     static func request() -> NSFetchRequest<Household> { NSFetchRequest(entityName: "Household") }
 
@@ -50,9 +51,12 @@ final class BudgetCategory: NSManagedObject, Identifiable {
     @NSManaged var monthlyLimitCents: Int64
     @NSManaged var sortOrder: Int16
     @NSManaged var isArchived: Bool
+    /// Unspent money (or overspending) carries into the next month.
+    @NSManaged var rolloverEnabled: Bool
     @NSManaged var household: Household?
     @NSManaged var expenses: NSSet?
     @NSManaged var merchantRules: NSSet?
+    @NSManaged var recurringBills: NSSet?
 
     static func request() -> NSFetchRequest<BudgetCategory> { NSFetchRequest(entityName: "BudgetCategory") }
 
@@ -71,6 +75,9 @@ final class Expense: NSManagedObject, Identifiable {
     @NSManaged var spenderName: String?
     /// Where the expense came from: see `ExpenseSource`.
     @NSManaged var source: String?
+    /// Identifies where an imported or automatic expense came from, to avoid duplicates:
+    /// "csv:<hash>" for imported rows, "bill:<bill id>:<yyyy-MM>" for recurring bills.
+    @NSManaged var externalID: String?
     @NSManaged var category: BudgetCategory?
     @NSManaged var household: Household?
 
@@ -95,8 +102,28 @@ final class MerchantRule: NSManagedObject {
     static func request() -> NSFetchRequest<MerchantRule> { NSFetchRequest(entityName: "MerchantRule") }
 }
 
+/// A bill that's added to the budget automatically every month (mortgage, utilities,
+/// subscriptions).
+@objc(RecurringBill)
+final class RecurringBill: NSManagedObject, Identifiable {
+    @NSManaged var id: UUID?
+    @NSManaged var name: String?
+    @NSManaged var merchant: String?
+    @NSManaged var amountCents: Int64
+    @NSManaged var dayOfMonth: Int16
+    @NSManaged var isActive: Bool
+    @NSManaged var spenderName: String?
+    @NSManaged var createdAt: Date?
+    @NSManaged var household: Household?
+    @NSManaged var category: BudgetCategory?
+
+    static func request() -> NSFetchRequest<RecurringBill> { NSFetchRequest(entityName: "RecurringBill") }
+
+    var displayName: String { name?.isEmpty == false ? name! : (merchant ?? "Bill") }
+}
+
 enum ExpenseSource: String, CaseIterable, Sendable {
-    case app, messages, siri, wallet
+    case app, messages, siri, wallet, imported, recurring
 
     var label: String {
         switch self {
@@ -104,6 +131,8 @@ enum ExpenseSource: String, CaseIterable, Sendable {
         case .messages: "Messages"
         case .siri: "Siri"
         case .wallet: "Wallet"
+        case .imported: "Imported"
+        case .recurring: "Recurring"
         }
     }
 
@@ -113,16 +142,39 @@ enum ExpenseSource: String, CaseIterable, Sendable {
         case .messages: "message.fill"
         case .siri: "mic.fill"
         case .wallet: "wallet.pass.fill"
+        case .imported: "square.and.arrow.down"
+        case .recurring: "repeat"
         }
     }
 }
 
 enum BudgetModel {
-    /// One model instance per process. Loading a second copy makes Core Data warn that
-    /// several entity descriptions claim the same class.
-    static let shared: NSManagedObjectModel = make()
+    /// The current model. One instance per process: loading a second copy that maps to
+    /// the same classes makes Core Data warn that several entities claim the class.
+    static let shared: NSManagedObjectModel = locked(make(version: 2))
 
-    private static func make() -> NSManagedObjectModel {
+    /// The 1.0 model, kept so stores created by 1.0 can be migrated. It isn't mapped to
+    /// the model classes, so it doesn't clash with `shared`.
+    static let v1: NSManagedObjectModel = locked(make(version: 1))
+
+    /// A model becomes immutable once a coordinator uses it. Staged migration reads each
+    /// model's version checksum, which Core Data refuses to compute for an editable model.
+    private static func locked(_ model: NSManagedObjectModel) -> NSManagedObjectModel {
+        _ = NSPersistentStoreCoordinator(managedObjectModel: model)
+        return model
+    }
+
+    /// Version history:
+    /// - 1 (app 1.0): Household, BudgetCategory, Expense, MerchantRule
+    /// - 2 (app 1.1): BudgetCategory.rolloverEnabled, Expense.externalID, RecurringBill
+    ///
+    /// Every change must stay CloudKit-compatible (optional or defaulted attributes,
+    /// optional relationships with inverses) and lightweight-migratable (add, don't
+    /// rename or remove). After changing the model, run scripts/setup-cloudkit-schema.sh
+    /// and deploy the CloudKit schema to Production.
+    private static func make(version: Int) -> NSManagedObjectModel {
+        let mapsToClasses = version == 2
+
         func attribute(_ name: String, _ type: NSAttributeType, default value: Any? = nil) -> NSAttributeDescription {
             let a = NSAttributeDescription()
             a.name = name
@@ -134,7 +186,7 @@ enum BudgetModel {
         func entity(_ name: String) -> NSEntityDescription {
             let e = NSEntityDescription()
             e.name = name
-            e.managedObjectClassName = name
+            e.managedObjectClassName = mapsToClasses ? name : NSStringFromClass(NSManagedObject.self)
             return e
         }
         func relationship(_ name: String, to destination: NSEntityDescription, toMany: Bool,
@@ -180,13 +232,13 @@ enum BudgetModel {
         let rCategory = relationship("category", to: category, toMany: false)
         link(cRules, rCategory)
 
-        household.properties = [
+        var householdProps: [NSPropertyDescription] = [
             attribute("id", .UUIDAttributeType),
             attribute("name", .stringAttributeType),
             attribute("createdAt", .dateAttributeType),
             hCategories, hExpenses, hRules,
         ]
-        category.properties = [
+        var categoryProps: [NSPropertyDescription] = [
             attribute("id", .UUIDAttributeType),
             attribute("name", .stringAttributeType),
             attribute("emoji", .stringAttributeType),
@@ -195,7 +247,7 @@ enum BudgetModel {
             attribute("isArchived", .booleanAttributeType, default: false),
             cHousehold, cExpenses, cRules,
         ]
-        expense.properties = [
+        var expenseProps: [NSPropertyDescription] = [
             attribute("id", .UUIDAttributeType),
             attribute("amountCents", .integer64AttributeType, default: 0),
             attribute("merchant", .stringAttributeType),
@@ -212,9 +264,43 @@ enum BudgetModel {
             attribute("updatedAt", .dateAttributeType),
             rHousehold, rCategory,
         ]
+        var entities = [household, category, expense, rule]
+
+        if version >= 2 {
+            let bill = entity("RecurringBill")
+            let hBills = relationship("recurringBills", to: bill, toMany: true, deleteRule: .cascadeDeleteRule)
+            let bHousehold = relationship("household", to: household, toMany: false)
+            link(hBills, bHousehold)
+            let cBills = relationship("recurringBills", to: bill, toMany: true)
+            let bCategory = relationship("category", to: category, toMany: false)
+            link(cBills, bCategory)
+
+            householdProps.append(hBills)
+            categoryProps.append(contentsOf: [
+                attribute("rolloverEnabled", .booleanAttributeType, default: false),
+                cBills,
+            ])
+            expenseProps.append(attribute("externalID", .stringAttributeType))
+            bill.properties = [
+                attribute("id", .UUIDAttributeType),
+                attribute("name", .stringAttributeType),
+                attribute("merchant", .stringAttributeType),
+                attribute("amountCents", .integer64AttributeType, default: 0),
+                attribute("dayOfMonth", .integer16AttributeType, default: 1),
+                attribute("isActive", .booleanAttributeType, default: true),
+                attribute("spenderName", .stringAttributeType),
+                attribute("createdAt", .dateAttributeType),
+                bHousehold, bCategory,
+            ]
+            entities.append(bill)
+        }
+
+        household.properties = householdProps
+        category.properties = categoryProps
+        expense.properties = expenseProps
 
         let model = NSManagedObjectModel()
-        model.entities = [household, category, expense, rule]
+        model.entities = entities
         return model
     }
 }

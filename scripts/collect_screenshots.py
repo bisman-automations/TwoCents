@@ -37,6 +37,10 @@ def main():
 
     count = 0
     for exported, human in attachments(manifest):
+        # XCTest can attach non-image files too (a spindump .txt when the app is slow
+        # to go idle); only screenshots belong in the upload.
+        if os.path.splitext(exported)[1].lower() not in (".png", ".jpg", ".jpeg", ".heic"):
+            continue
         # "01-Budget_0_1A2B....png" -> "01-Budget"
         name = re.split(r"_\d+_", os.path.splitext(human)[0])[0] or os.path.splitext(exported)[0]
         # fastlane deliver uploads files in an "iMessage" subfolder as iMessage screenshots.

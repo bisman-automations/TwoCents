@@ -1,5 +1,6 @@
 import SwiftUI
 import CloudKit
+import BackgroundTasks
 
 @main
 struct TwoCentsApp: App {
@@ -26,7 +27,10 @@ struct TwoCentsApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                RecurringBills.postDue()
                 BudgetStore.refreshSnapshot()
+                BudgetNotifier.scheduleMonthSummary()
+                AppRouter.shared.checkPendingQuickAdd()
                 BudgetShortcuts.updateAppShortcutParameters()
             }
         }
@@ -39,7 +43,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Lets CloudKit wake the app with silent pushes when your spouse adds something,
         // so the widget stays current.
         application.registerForRemoteNotifications()
+        BackgroundRefresh.register()
         return true
+    }
+
+    func applicationDidEnterBackground(_ application: UIApplication) {
+        BackgroundRefresh.schedule()
     }
 
     func application(_ application: UIApplication,
@@ -69,3 +78,27 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         Task { @MainActor in ShareAcceptance.shared.accept(metadata) }
     }
 }
+
+/// A few times a day iOS wakes the app to add due recurring bills, check category alerts
+/// and refresh the widget, even if Two Cents hasn't been opened.
+enum BackgroundRefresh {
+    static var identifier: String { (Bundle.main.bundleIdentifier ?? "twocents") + ".refresh" }
+
+    static func register() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
+            schedule()
+            Task { @MainActor in
+                RecurringBills.postDue()
+                BudgetStore.refreshSnapshot()
+                task.setTaskCompleted(success: true)
+            }
+        }
+    }
+
+    static func schedule() {
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = Date.now.addingTimeInterval(4 * 3600)
+        Task { try? await BGTaskScheduler.shared.submitTaskRequest(request) }
+    }
+}
+

@@ -11,6 +11,7 @@ struct PeopleView: View {
         NavigationStack {
             SpenderBreakdown(household: household, month: month)
                 .navigationTitle("Who Spent")
+                .navigationSubtitle(MonthPicker.label(for: month))
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { MonthPicker(month: $month) }
                 }
