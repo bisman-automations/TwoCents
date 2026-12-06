@@ -71,6 +71,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
+        NSCameraUsageDescription: Take a photo of a receipt to keep with an expense.
         CFBundleDisplayName: Two Cents
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

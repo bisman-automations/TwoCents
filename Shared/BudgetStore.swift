@@ -184,6 +184,7 @@ enum BudgetStore {
     static func addExpense(amountCents: Int64, category: BudgetCategory?, merchant: String?,
                            note: String?, date: Date = .now, source: ExpenseSource,
                            household: Household, spender: String? = nil, externalID: String? = nil,
+                           tags: String? = nil, receipt: Data? = nil,
                            save shouldSave: Bool = true) throws -> Expense {
         let expense = insert(Expense.self, near: household, in: context)
         expense.id = UUID()
@@ -196,6 +197,8 @@ enum BudgetStore {
         expense.spenderName = spender?.nilIfEmpty ?? AppConfig.spenderName.nilIfEmpty ?? "Someone"
         expense.source = source.rawValue
         expense.externalID = externalID
+        expense.tags = Expense.joinTags([tags ?? ""])
+        expense.receiptImage = receipt
         expense.household = household
         if let merchant = expense.merchant, let category {
             learn(merchant: merchant, category: category, household: household)
@@ -205,7 +208,8 @@ enum BudgetStore {
     }
 
     static func update(_ expense: Expense, amountCents: Int64, category: BudgetCategory?,
-                       merchant: String?, note: String?, date: Date) throws {
+                       merchant: String?, note: String?, date: Date, tags: String? = nil) throws {
+        if let tags { expense.tags = Expense.joinTags([tags]) }
         expense.amountCents = amountCents
         expense.category = category
         expense.merchant = merchant?.trimmingCharacters(in: .whitespaces).nilIfEmpty
