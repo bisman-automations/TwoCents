@@ -147,11 +147,18 @@ private struct MacMainView: View {
 
 private struct MonthStepper: View {
     @Binding var month: Date
+    @State private var showingJump = false
 
     var body: some View {
         HStack {
             Button { shift(-1) } label: { Image(systemName: "chevron.left") }
-            Text(month.formatted(.dateTime.month(.wide).year())).font(.headline).frame(minWidth: 140)
+            Button { showingJump = true } label: {
+                Text(month.formatted(.dateTime.month(.wide).year())).font(.headline).frame(minWidth: 140)
+            }
+            .help("Choose a month")
+            .popover(isPresented: $showingJump, arrowEdge: .bottom) {
+                MonthJumpGrid(month: $month) { showingJump = false }
+            }
             Button { shift(1) } label: { Image(systemName: "chevron.right") }
                 .disabled(Calendar.current.isDate(month, equalTo: .now, toGranularity: .month))
         }

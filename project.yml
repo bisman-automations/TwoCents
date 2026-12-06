@@ -256,6 +256,7 @@ targets:
       - Shared
       - App/ShareAcceptance.swift
       - App/Views/ImportView.swift
+      - App/Views/MonthJumpGrid.swift
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: Resources/MacAssets.xcassets

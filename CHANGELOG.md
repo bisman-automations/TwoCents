@@ -15,6 +15,7 @@ All notable changes to Two Cents are documented here.
 
 ### Changed
 - The Budget and People tabs always show which month you're looking at.
+- Tap the month to jump straight to any month and year instead of stepping back one month at a time.
 
 ## [1.0.0] - 2026-12-05
 

@@ -26,6 +26,7 @@ struct BudgetView: View {
 
 struct MonthPicker: View {
     @Binding var month: Date
+    @State private var showingJump = false
 
     /// "December 2026"
     static func label(for month: Date) -> String {
@@ -36,11 +37,20 @@ struct MonthPicker: View {
         HStack(spacing: 6) {
             Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                 .accessibilityLabel("Previous month")
-            Text(month.formatted(.dateTime.month(.abbreviated).year()))
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .fixedSize()   // keep the toolbar from squeezing the month out
+            Button { showingJump = true } label: {
+                Text(month.formatted(.dateTime.month(.abbreviated).year()))
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()   // keep the toolbar from squeezing the month out
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Self.label(for: month))
+            .accessibilityHint("Choose a month")
+            .popover(isPresented: $showingJump) {
+                MonthJumpGrid(month: $month) { showingJump = false }
+                    .presentationCompactAdaptation(.popover)
+            }
             Button { shift(1) } label: { Image(systemName: "chevron.right") }
                 .accessibilityLabel("Next month")
                 .disabled(Calendar.current.isDate(month, equalTo: .now, toGranularity: .month))
