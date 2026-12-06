@@ -1,0 +1,44 @@
+name: Custom Product Pages
+
+# Creates or updates the custom product pages in fastlane/custom_product_pages.json, using
+# the screenshots from a Screenshots workflow run. Apple only allows custom product pages
+# once the app is Ready for Distribution. Submit the pages for review in App Store Connect
+# afterwards.
+on:
+  workflow_dispatch:
+    inputs:
+      screenshots_run_id:
+        description: ID of a Screenshots workflow run (the number in its URL)
+        required: true
+      dry_run:
+        description: Only check the screenshots and show what would change
+        type: boolean
+        default: true
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download screenshots
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.screenshots_run_id }}
+          github-token: ${{ github.token }}
+          pattern: app-store-screenshots-*
+          path: screenshots
+          merge-multiple: true
+
+      - name: Create or update the pages
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography requests pillow
+          BUNDLE_ID=$(grep -E '^\s+APP_BUNDLE_ID:' project.yml | head -1 | awk '{print $2}')
+          "$RUNNER_TEMP/venv/bin/python" scripts/create_custom_product_pages.py "$BUNDLE_ID" screenshots \
+            ${{ inputs.dry_run && '--dry-run' || '' }}

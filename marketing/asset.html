@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  /* Rendered at exact pixel sizes by render.py: ?w=3840&h=1646&layout=header&variant=main */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Inter Display", "Inter", sans-serif;
+    color: #F7EFDC;
+    background:
+      radial-gradient(ellipse 55% 75% at 30% 40%, rgba(64, 98, 196, 0.55), transparent 70%),
+      radial-gradient(ellipse 60% 80% at 85% 90%, rgba(220, 182, 92, 0.14), transparent 70%),
+      linear-gradient(160deg, #2A4BA7 0%, #1F3478 45%, #142252 100%);
+    position: relative;
+  }
+  /* Fine gold lines, like the rings' rims, drifting behind everything */
+  .rings { position: absolute; inset: 0; pointer-events: none; }
+  .rings span {
+    position: absolute; border-radius: 50%;
+    border: calc(var(--u) * 0.18) solid rgba(220, 182, 92, 0.16);
+  }
+  .stage {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    gap: calc(var(--u) * 5);
+  }
+  .icon {
+    width: calc(var(--u) * 26); height: calc(var(--u) * 26);
+    border-radius: 22.5%;
+    box-shadow: 0 calc(var(--u) * 1.6) calc(var(--u) * 5) rgba(5, 12, 40, 0.55),
+                0 0 0 calc(var(--u) * 0.25) rgba(220, 182, 92, 0.35);
+    flex: none;
+  }
+  .text { display: flex; flex-direction: column; gap: calc(var(--u) * 1.6); max-width: calc(var(--u) * 74); }
+  .eyebrow {
+    font-family: "Inter"; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase;
+    font-size: calc(var(--u) * 1.7); color: #DCB65C;
+  }
+  h1 { font-weight: 700; font-size: calc(var(--u) * 7.4); line-height: 1.02; letter-spacing: -0.02em; }
+  h1 em { font-style: normal; color: #DCB65C; }
+  p { font-family: "Inter"; font-weight: 400; font-size: calc(var(--u) * 2.3); line-height: 1.35; color: rgba(247, 239, 220, 0.82); }
+  .chips { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 1); margin-top: calc(var(--u) * 0.6); }
+  .chips span {
+    font-family: "Inter"; font-weight: 500; font-size: calc(var(--u) * 1.6);
+    padding: calc(var(--u) * 0.6) calc(var(--u) * 1.5);
+    border-radius: 999px; background: rgba(247, 239, 220, 0.1);
+    border: calc(var(--u) * 0.1) solid rgba(220, 182, 92, 0.35);
+  }
+  /* Search results (3:2) stack the icon above the text */
+  body.search .stage { flex-direction: column; gap: calc(var(--u) * 3.2); text-align: center; }
+  body.search .text { align-items: center; max-width: calc(var(--u) * 80); }
+  body.search .icon { width: calc(var(--u) * 22); height: calc(var(--u) * 22); }
+  body.search h1 { font-size: calc(var(--u) * 6.6); }
+  body.search .chips { justify-content: center; }
+  body.search h1 br { display: none; }
+  body.search h1 em::before { content: " "; }
+</style>
+</head>
+<body>
+  <div class="rings" id="rings"></div>
+  <div class="stage">
+    <img class="icon" src="icon.png" alt="">
+    <div class="text">
+      <div class="eyebrow" id="eyebrow"></div>
+      <h1 id="title"></h1>
+      <p id="body"></p>
+      <div class="chips" id="chips"></div>
+    </div>
+  </div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const w = +q.get("w"), h = +q.get("h");
+  const layout = q.get("layout") || "header";
+  // One "unit" is 1% of the height, so every size scales with the canvas.
+  document.documentElement.style.setProperty("--u", (h / 100) + "px");
+  if (layout === "search") document.body.classList.add("search");
+
+  const variants = {
+    main:     { eyebrow: "Two Cents", title: "Budget together,<br><em>as one.</em>",
+                body: "One shared budget for married couples, synced through iCloud.",
+                chips: ["In your Messages thread", "Who spent what", "Free, no ads"] },
+    imessage: { eyebrow: "Budget in iMessage", title: "Log it where you<br><em>already talk.</em>",
+                body: "Add a purchase in your Messages thread. You both see what's left.",
+                chips: ["Messages app", "Synced through iCloud", "Siri & Apple Pay"] },
+    giving:   { eyebrow: "Faith and Giving", title: "Put giving<br><em>first.</em>",
+                body: "Set your tithe as a percentage of income and see what you've given this year.",
+                chips: ["Tithe as % of income", "Yearly giving total", "Christ at the center"] },
+    import:   { eyebrow: "Apple Card Import", title: "Your card spending,<br><em>in seconds.</em>",
+                body: "Import Apple Card and bank transactions. Card payments never count twice.",
+                chips: ["Apple Card & banks", "Which card was used", "Refunds & income"] },
+    goals:    { eyebrow: "Goals and Reports", title: "Save for what<br><em>matters.</em>",
+                body: "Christmas, a vacation, car repairs. See your year at a glance.",
+                chips: ["Savings goals", "Left to assign", "Year reports & export"] },
+  };
+  const v = variants[q.get("variant") || "main"];
+  document.getElementById("eyebrow").textContent = v.eyebrow;
+  document.getElementById("title").innerHTML = v.title;
+  document.getElementById("body").textContent = v.body;
+  document.getElementById("chips").innerHTML = v.chips.map(c => `<span>${c}</span>`).join("");
+
+  // Decorative rings: two overlapping pairs, echoing the wedding rings in the icon.
+  const rings = document.getElementById("rings");
+  const u = h / 100;
+  [[w * 0.08, h * 0.85, 46], [w * 0.15, h * 0.95, 46], [w * 0.92, h * 0.12, 38], [w * 0.98, h * 0.2, 38]]
+    .forEach(([x, y, r]) => {
+      const s = document.createElement("span");
+      const d = r * u * 2;
+      Object.assign(s.style, { width: d + "px", height: d + "px", left: (x - d / 2) + "px", top: (y - d / 2) + "px" });
+      rings.appendChild(s);
+    });
+</script>
+</body>
+</html>

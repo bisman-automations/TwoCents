@@ -92,6 +92,7 @@ struct IncomeListView: View {
                 }
             }
         }
+        .readableContentWidth()
         .navigationTitle("Income · \(month.formatted(.dateTime.month(.wide)))")
         .toolbar {
             Button { adding = true } label: { Image(systemName: "plus") }
@@ -292,6 +293,7 @@ struct GoalDetailView: View {
                 }
             }
         }
+        .readableContentWidth()
         .navigationTitle(goal.displayName)
         .toolbar {
             if canEdit, goal.household != nil {

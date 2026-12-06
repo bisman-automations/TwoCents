@@ -38,6 +38,52 @@ final class ScreenshotTests: XCTestCase {
         app.terminate()
     }
 
+    /// Extra screens for the custom product pages (names start with "cpp-"; they're kept
+    /// out of the default product page and uploaded by scripts/create_custom_product_pages.py).
+    @MainActor
+    func testCustomProductPageScreenshots() {
+        let app = launch()
+
+        // Faith & giving: the tithe category, this year's giving, and the % of income setting.
+        snap("cpp-giving-01-Budget", after: app.navigationBars.firstMatch)
+        tapTab("Reports", in: app)
+        let given = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Given in'")).firstMatch
+        snap("cpp-giving-02-Reports", after: given)
+        tapTab("Settings", in: app)
+        let categoriesLink = app.buttons["Categories & Limits"].firstMatch
+        if categoriesLink.waitForExistence(timeout: 5) {
+            categoriesLink.tap()
+            let tithe = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Tithe'")).firstMatch
+            if tithe.waitForExistence(timeout: 5) {
+                tithe.tap()
+                snap("cpp-giving-03-Tithe", after: app.navigationBars["Edit Category"])
+                let cancel = app.buttons["Cancel"].firstMatch
+                if cancel.exists { cancel.tap() }
+            }
+        }
+
+        // Goals & reports: goals on the Budget tab, one goal, and the year report.
+        tapTab("Budget", in: app)
+        let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Christmas'")).firstMatch
+        for _ in 0..<4 where !goal.isHittable { app.swipeUp() }
+        snap("cpp-goals-01-Goals", after: goal)
+        if goal.exists {
+            goal.tap()
+            snap("cpp-goals-02-Christmas", after: app.navigationBars["Christmas"])
+        }
+        tapTab("Reports", in: app)
+        snap("cpp-goals-03-Reports", after: app.navigationBars["Reports"])
+
+        // Apple Card import: Activity with cards, then the import preview.
+        tapTab("Activity", in: app)
+        snap("cpp-import-02-Activity", after: app.navigationBars["Activity"])
+        app.terminate()
+
+        let importing = launch(scene: "import")
+        snap("cpp-import-01-Preview", after: importing.navigationBars["Import"])
+        importing.terminate()
+    }
+
     @MainActor
     func testMessagesScreenshots() {
         let compact = launch(scene: "messages-compact")

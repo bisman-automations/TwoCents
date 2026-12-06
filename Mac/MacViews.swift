@@ -322,6 +322,7 @@ private struct MacActivityView: View {
             TableColumn("Merchant") { Text($0.title) }
             TableColumn("Category") { e in Text(e.category.map { "\($0.displayEmoji) \($0.displayName)" } ?? "—") }
             TableColumn("Who") { Text($0.spenderName ?? "") }.width(min: 70, ideal: 90)
+            TableColumn("Card") { Text($0.paymentCard ?? "") }.width(min: 70, ideal: 110)
             TableColumn("Tags") { e in
                 HStack(spacing: 4) {
                     if e.receiptImage != nil { Image(systemName: "doc.text.image").help("Has receipt") }
@@ -332,13 +333,23 @@ private struct MacActivityView: View {
             .width(min: 70, ideal: 120)
             TableColumn("Source") { Label($0.expenseSource.label, systemImage: $0.expenseSource.systemImage) }
                 .width(min: 80, ideal: 100)
-            TableColumn("Amount") { Text(Money.format($0.amountCents)).monospacedDigit() }
+            TableColumn("Amount") { e in
+                Text(Money.format(e.amountCents)).monospacedDigit()
+                    .strikethrough(e.excludeFromBudget)
+                    .foregroundStyle(e.excludeFromBudget ? .secondary : .primary)
+                    .help(e.excludeFromBudget ? "Left out of the budget" : "")
+            }
                 .width(min: 80, ideal: 100)
         }
         .contextMenu(forSelectionType: Expense.ID.self) { ids in
             let chosen = filtered.filter { ids.contains($0.id) }
             if chosen.count == 1, let expense = chosen.first {
                 Button("Edit…") { editing = expense }
+            }
+            let allLeftOut = chosen.allSatisfy(\.excludeFromBudget)
+            Button(allLeftOut ? "Include in Budget" : "Leave Out of Budget") {
+                chosen.forEach { $0.excludeFromBudget = !allLeftOut }
+                try? BudgetStore.save()
             }
             Button("Delete", role: .destructive) {
                 chosen.forEach { BudgetStore.context.delete($0) }
@@ -376,7 +387,7 @@ private struct MacPeopleView: View {
     @Binding var month: Date
 
     var body: some View {
-        let expenses = BudgetStore.expenses(in: household, month: month)
+        let expenses = BudgetStore.expenses(in: household, month: month).filter { !$0.excludeFromBudget }
         let bySpender = Dictionary(grouping: expenses) { $0.spenderName ?? "Someone" }
             .mapValues { $0.reduce(0) { $0 + $1.amountCents } }
             .sorted { $0.value > $1.value }
@@ -582,6 +593,9 @@ struct MacExpenseEditor: View {
     @State private var date = Date.now
     @State private var categoryID: UUID?
     @State private var tags = ""
+    @State private var card = ""
+    @State private var isRefund = false
+    @State private var leaveOut = false
     @State private var receipt: Data?
     @State private var pickingReceipt = false
 
@@ -601,6 +615,10 @@ struct MacExpenseEditor: View {
                 }
             DatePicker("Date", selection: $date, displayedComponents: .date)
             TextField("Note", text: $note)
+            Toggle("Refund or return", isOn: $isRefund)
+            Toggle("Leave out of budget", isOn: $leaveOut)
+                .help("Keep it in Activity without counting it toward any totals, like a reimbursed work expense")
+            TextField("Paid with", text: $card, prompt: Text("Card (optional)"))
             TextField("Tags", text: $tags, prompt: Text("vacation, christmas"))
             LabeledContent("Receipt") {
                 HStack {
@@ -629,23 +647,28 @@ struct MacExpenseEditor: View {
         .padding(20).frame(width: 400)
         .onAppear {
             guard let expense else { return }
-            amount = Money.plain(expense.amountCents); merchant = expense.merchant ?? ""
+            amount = Money.plain(abs(expense.amountCents)); isRefund = expense.amountCents < 0; merchant = expense.merchant ?? ""
             note = expense.note ?? ""; date = expense.date ?? .now; categoryID = expense.category?.id
             tags = expense.tagList.joined(separator: ", "); receipt = expense.receiptImage
+            card = expense.paymentCard ?? ""; leaveOut = expense.excludeFromBudget
         }
     }
 
     private func save() {
-        guard let cents = Money.cents(from: amount) else { return }
+        guard let positive = Money.cents(from: amount) else { return }
+        let cents = isRefund ? -positive : positive
         let category = household.activeCategories.first { $0.id == categoryID }
         if let expense {
             expense.receiptImage = receipt
+            expense.paymentCard = card.trimmingCharacters(in: .whitespaces).nilIfEmpty
+            expense.excludeFromBudget = leaveOut
             try? BudgetStore.update(expense, amountCents: cents, category: category, merchant: merchant,
                                     note: note, date: date, tags: tags)
         } else {
-            _ = try? BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
-                                            note: note, date: date, source: .app, household: household,
-                                            tags: tags, receipt: receipt)
+            let added = try? BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
+                                                    note: note, date: date, source: .app, household: household,
+                                                    tags: tags, receipt: receipt, card: card, save: !leaveOut)
+            if leaveOut, let added { added.excludeFromBudget = true; try? BudgetStore.save() }
         }
         dismiss()
     }

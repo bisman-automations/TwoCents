@@ -10,9 +10,12 @@ enum SchemaSetup {
 
     @MainActor
     static func run() async -> Bool {
+        // Let the app finish launching before starting the long-running setup.
+        try? await Task.sleep(for: .seconds(2))
         print("TWOCENTS: initializing the CloudKit Development schema…")
         do {
             try await PersistenceController.shared.initializeCloudKitSchema()
+            print("TWOCENTS: record types created; creating the share type…")
             print("TWOCENTS_SCHEMA_OK")
             return true
         } catch {

@@ -44,7 +44,14 @@ def main():
         # "01-Budget_0_1A2B....png" -> "01-Budget"
         name = re.split(r"_\d+_", os.path.splitext(human)[0])[0] or os.path.splitext(exported)[0]
         # fastlane deliver uploads files in an "iMessage" subfolder as iMessage screenshots.
-        folder = os.path.join(out, "iMessage") if "imessage" in name.lower() else out
+        # Custom product page shots ("cpp-…") go to fastlane/custom-product-pages instead,
+        # out of fastlane's reach.
+        if name.startswith("cpp-") and device == "duo":
+            continue  # custom product pages use the iPhone and iPad sizes
+        if name.startswith("cpp-"):
+            folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(out))), "custom-product-pages")
+        else:
+            folder = os.path.join(out, "iMessage") if "imessage" in name.lower() else out
         os.makedirs(folder, exist_ok=True)
         target = os.path.join(folder, f"{device}-{name}.jpg")
         subprocess.run(

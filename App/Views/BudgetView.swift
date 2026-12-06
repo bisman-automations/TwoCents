@@ -130,6 +130,7 @@ private struct MonthBudgetList: View {
                 UpcomingBillsSection(household: household)
             }
         }
+        .readableContentWidth()
     }
 
     private func makeSummary() -> MonthSummary {

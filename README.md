@@ -101,7 +101,7 @@ Two Cents doesn't collect anything. Your budget lives on your devices and in you
 
 ## Requirements
 
-- iPhone with iOS 27 or later
+- iPhone (including iPhone Duo) or iPad with iOS / iPadOS 27 or later
 - Apple Watch with watchOS 11 or later (optional)
 - Mac with macOS 15 or later (optional)
 - iCloud turned on. Sharing needs both people signed in to iCloud.

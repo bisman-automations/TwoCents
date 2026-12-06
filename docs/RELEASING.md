@@ -50,6 +50,8 @@ If a store ever fails to migrate, the app deletes the local copy and downloads e
 
 **1.2 adds model version 3** (Income, Goal, GoalContribution, and new category and expense fields, including the receipt image, which syncs as an asset). Before releasing 1.2, run the Debug build's **Initialize CloudKit Schema** (or `scripts/setup-cloudkit-schema.sh`) and deploy the schema to Production, the same as for 1.1.
 
+**1.3 adds model version 4** (Expense.paymentCard and excludeFromBudget, Income.externalID). Deploy the CloudKit schema again before releasing 1.3.
+
 ## Apple Card import (FinanceKit)
 
 The Apple Card import uses FinanceKit, which needs a managed entitlement from Apple:
@@ -91,7 +93,15 @@ The images are attached to the workflow run as **app-store-screenshots-X.Y.Z**, 
 
 To change the demo data, edit `Shared/ScreenshotMode.swift`. To change which screens are captured, edit `UITests/ScreenshotTests.swift`.
 
-Two Cents is iPhone-only (`TARGETED_DEVICE_FAMILY = 1`), so no iPad screenshots are needed. Adding iPad later is allowed, but removing it after release isn't.
+From 1.3, Two Cents supports iPad (`TARGETED_DEVICE_FAMILY = 1,2`), so App Store Connect needs **13-inch iPad** screenshots for both the app and the iMessage app. The Screenshots workflow captures them on the newest 13-inch iPad Pro simulator. iPad support can't be removed after it ships.
+
+**iPhone Duo:** the full-screen layout needs the iOS 27.1 SDK (Xcode 27.1); CI warns if the runner is older. The workflow also captures iPhone Duo screenshots, but fastlane doesn't upload that size yet, so they're saved in the run's artifact (`screenshots-duo`) for dragging into App Store Connect. Screenshots there add an "iPhone Duo" badge to the product page.
+
+To capture screenshots without uploading them, run the Screenshots workflow by hand and untick **upload** (only possible once the workflow is on main), or push a commit to a `release/*` branch with `[screenshots]` in its message.
+
+## Custom product pages
+
+Four extra product pages (iMessage, Faith and Giving, Apple Card Import, Goals and Reports) can be created once the app is live. See [CUSTOM_PRODUCT_PAGES.md](CUSTOM_PRODUCT_PAGES.md).
 
 ## Before the first submission
 
