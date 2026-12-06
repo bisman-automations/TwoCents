@@ -347,7 +347,19 @@ final class PersistenceController: @unchecked Sendable {
     /// deploy the schema to Production in the CloudKit Console before shipping.
     @MainActor
     func initializeCloudKitSchema() async throws {
-        try container.initializeCloudKitSchema(options: [])
+        // This call blocks until CloudKit answers, which can take a while. Run it off the
+        // main thread so iOS doesn't kill the app as unresponsive (signal 9) during launch.
+        nonisolated(unsafe) let container = self.container
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    try container.initializeCloudKitSchema(options: [])
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
 
         // Save a temporary share so cloudkit.share exists in the Development schema,
         // then delete its zone and the temporary household again.
