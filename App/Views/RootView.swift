@@ -127,7 +127,10 @@ struct MainTabView: View {
         .onChange(of: router.showAddExpense, initial: true) { _, show in
             if show { showingAdd = true; router.showAddExpense = false }
         }
-        .task { await BudgetNotifier.requestAuthorizationIfNeeded() }
+        .task {
+            await BudgetNotifier.requestAuthorizationIfNeeded()
+            await AppleCardImporter.checkInBackground()
+        }
     }
 }
 

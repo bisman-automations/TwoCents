@@ -233,6 +233,13 @@ enum BudgetStore {
         return try? context.fetch(request).first
     }
 
+    static func expense(externalID: String) -> Expense? {
+        let request = Expense.request()
+        request.predicate = NSPredicate(format: "externalID == %@", externalID)
+        request.fetchLimit = 1
+        return try? context.fetch(request).first
+    }
+
     /// Wallet automations can fire twice for one tap; skip an identical entry seconds later.
     static func hasRecentDuplicate(amountCents: Int64, merchant: String, within seconds: TimeInterval = 180) -> Bool {
         guard let household = currentHousehold() else { return false }

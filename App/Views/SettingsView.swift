@@ -51,6 +51,8 @@ struct SettingsView: View {
                     Text("In Wallet, open Apple Card → Card Balance → Export Transactions, choose CSV, then share it to Two Cents. Most bank CSV exports work too.")
                 }
 
+                AppleCardImportSection()
+
                 Section("Notifications") {
                     ForEach(BudgetNotifier.Kind.allCases) { kind in
                         Toggle(kind.title, isOn: Binding(

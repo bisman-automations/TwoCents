@@ -71,6 +71,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
+        NSFinancialDataUsageDescription: Two Cents reads your Apple Card purchases so you can add them to your budget without exporting a file. You review every purchase before it is added.
         NSCameraUsageDescription: Take a photo of a receipt to keep with an expense.
         CFBundleDisplayName: Two Cents
         CFBundleShortVersionString: $(MARKETING_VERSION)

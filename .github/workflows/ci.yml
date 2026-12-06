@@ -36,7 +36,10 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) FINANCEKIT' \
             | xcbeautify --renderer github-actions || exit 1
+          # FINANCEKIT compiles the Apple Card import, which release builds leave out
+          # until Apple grants the FinanceKit entitlement (see docs/RELEASING.md).
 
       - name: Run unit tests
         run: |
