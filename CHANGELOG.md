@@ -2,6 +2,12 @@
 
 All notable changes to Two Cents are documented here.
 
+## [1.3.0] - Unreleased
+
+### Added
+- **iPad**: Two Cents runs on iPad, with a sidebar, every orientation, Split View and Stage Manager, an extra-large Home Screen widget, and the Messages app on iPad. One purchase covers iPhone, iPad, Mac and Apple Watch.
+- **iPhone Duo**: fills the inner display when unfolded and moves back to the outer display when folded. Lists keep a comfortable reading width on wide screens.
+
 ## [1.2.0] - Unreleased
 
 ### Added

@@ -94,6 +94,7 @@ struct SettingsView: View {
                 }
                 #endif
             }
+            .readableContentWidth()
             .navigationTitle("Settings")
             .onAppear {
                 budgetName = household.displayName

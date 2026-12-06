@@ -81,6 +81,7 @@ struct ActivityView: View {
                     }
                 }
             }
+            .readableContentWidth()
             .navigationTitle("Activity")
             .searchable(text: $filter.text, prompt: "Merchant, note, #tag, person")
             .toolbar {

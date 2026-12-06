@@ -56,8 +56,8 @@ struct BudgetWidgetView: View {
             case .accessoryInline:
                 Label("\(Money.format(summary.totalRemainingCents, showCents: false)) left this month",
                       systemImage: "dollarsign.circle")
-            case .systemMedium, .systemLarge:
-                MediumView(summary: summary, rows: family == .systemLarge ? 8 : 3)
+            case .systemMedium, .systemLarge, .systemExtraLarge:
+                MediumView(summary: summary, rows: family == .systemMedium ? 3 : (family == .systemLarge ? 8 : 12))
             default:
                 SmallView(summary: summary)
             }
@@ -159,7 +159,7 @@ struct BudgetWidget: Widget {
         }
         .configurationDisplayName("Budget Left")
         .description("See what's left in your shared budget this month.")
-        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
                             .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }

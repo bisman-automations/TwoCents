@@ -17,6 +17,10 @@ on:
       version:
         description: Marketing version (leave blank to use the one in project.yml)
         required: false
+      upload:
+        description: Upload to App Store Connect (untick to only capture and save them)
+        type: boolean
+        default: true
 
 concurrency:
   group: screenshots
@@ -29,7 +33,7 @@ jobs:
     # App Store Connect upload step doesn't succeed.
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 120
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -74,7 +78,9 @@ jobs:
               return found[0] if found else None
           medium = pick(r"iPhone \d+ Pro")          # Dynamic Island, medium display (required)
           large = pick(r"iPhone \d+ Pro Max")       # Dynamic Island, large display
-          for label, dev in (("medium", medium), ("large", large)):
+          ipad = pick(r"iPad Pro 13-inch.*")        # 13-inch iPad (required once the app supports iPad)
+          duo = pick(r"iPhone Duo.*")               # foldable; needs Xcode 27.1 or later
+          for label, dev in (("medium", medium), ("large", large), ("ipad", ipad), ("duo", duo)):
               print(f"{label}_udid={dev['udid'] if dev else ''}")
               print(f"{label}_name={dev['name'] if dev else ''}")
           PY
@@ -93,18 +99,26 @@ jobs:
             | xcbeautify --renderer github-actions || exit 1
 
       - name: Capture screenshots
-        timeout-minutes: 40
+        timeout-minutes: 85
         run: |
           set -o pipefail
-          rm -rf fastlane/screenshots/en-US
-          mkdir -p fastlane/screenshots/en-US
-          for size in medium large; do
-            if [ "$size" = medium ]; then UDID="${{ steps.sims.outputs.medium_udid }}"; else UDID="${{ steps.sims.outputs.large_udid }}"; fi
-            [ -z "$UDID" ] && { echo "::warning::No $size iPhone simulator found"; continue; }
+          rm -rf fastlane/screenshots/en-US fastlane/screenshots-duo
+          mkdir -p fastlane/screenshots/en-US fastlane/screenshots-duo
+          for size in medium large ipad duo; do
+            case "$size" in
+              medium) UDID="${{ steps.sims.outputs.medium_udid }}" ;;
+              large)  UDID="${{ steps.sims.outputs.large_udid }}" ;;
+              ipad)   UDID="${{ steps.sims.outputs.ipad_udid }}" ;;
+              duo)    UDID="${{ steps.sims.outputs.duo_udid }}" ;;
+            esac
+            [ -z "$UDID" ] && { echo "::warning::No $size simulator found"; continue; }
+            # iPhone Duo screenshots aren't uploaded by fastlane yet: they're saved with the
+            # run's artifact for adding in App Store Connect.
+            OUT=fastlane/screenshots/en-US; [ "$size" = duo ] && OUT=fastlane/screenshots-duo
             xcrun simctl boot "$UDID" || true
             xcrun simctl bootstatus "$UDID" -b
             xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
-              --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+              --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
             xcrun simctl ui "$UDID" appearance light
             xcodebuild test-without-building \
               -project TwoCents.xcodeproj \
@@ -118,27 +132,32 @@ jobs:
             xcrun xcresulttool export attachments \
               --path "$RUNNER_TEMP/$size.xcresult" \
               --output-path "$RUNNER_TEMP/$size-attachments"
-            python3 scripts/collect_screenshots.py "$RUNNER_TEMP/$size-attachments" "$size" fastlane/screenshots/en-US
+            python3 scripts/collect_screenshots.py "$RUNNER_TEMP/$size-attachments" "$size" "$OUT"
             xcrun simctl shutdown "$UDID" || true
           done
-          find fastlane/screenshots -type f | sort
+          find fastlane/screenshots fastlane/screenshots-duo -type f | sort
 
       - name: Save screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: app-store-screenshots-${{ steps.version.outputs.version }}
-          path: fastlane/screenshots/en-US
+          path: |
+            fastlane/screenshots/en-US
+            fastlane/screenshots-duo
           if-no-files-found: warn
 
       - uses: ruby/setup-ruby@v1
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.upload }}
         with:
           ruby-version: '3.4'
           bundler-cache: true
 
       - name: Upload to App Store Connect
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.upload }}
         run: bundle exec fastlane upload_screenshots version:"${{ steps.version.outputs.version }}"
       - name: Upload iMessage screenshots
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.upload }}
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography requests pillow

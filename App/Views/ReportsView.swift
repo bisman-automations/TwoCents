@@ -248,6 +248,7 @@ private struct YearReport: View {
                 }
             }
         }
+        .readableContentWidth(820)
         .task(id: expenses.count) {
             csvURL = try? data.writeCSV(householdName: household.displayName)
             pdfURL = data.writePDF(householdName: household.displayName)

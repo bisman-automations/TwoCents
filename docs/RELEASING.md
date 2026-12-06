@@ -91,7 +91,11 @@ The images are attached to the workflow run as **app-store-screenshots-X.Y.Z**, 
 
 To change the demo data, edit `Shared/ScreenshotMode.swift`. To change which screens are captured, edit `UITests/ScreenshotTests.swift`.
 
-Two Cents is iPhone-only (`TARGETED_DEVICE_FAMILY = 1`), so no iPad screenshots are needed. Adding iPad later is allowed, but removing it after release isn't.
+From 1.3, Two Cents supports iPad (`TARGETED_DEVICE_FAMILY = 1,2`), so App Store Connect needs **13-inch iPad** screenshots for both the app and the iMessage app. The Screenshots workflow captures them on the newest 13-inch iPad Pro simulator. iPad support can't be removed after it ships.
+
+**iPhone Duo:** the full-screen layout needs the iOS 27.1 SDK (Xcode 27.1); CI warns if the runner is older. The workflow also captures iPhone Duo screenshots, but fastlane doesn't upload that size yet, so they're saved in the run's artifact (`screenshots-duo`) for dragging into App Store Connect. Screenshots there add an "iPhone Duo" badge to the product page.
+
+To capture screenshots without uploading them (for example on a branch whose version doesn't exist in App Store Connect yet), run the Screenshots workflow by hand and untick **upload**.
 
 ## Before the first submission
 

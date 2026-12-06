@@ -96,5 +96,6 @@ private struct SpenderBreakdown: View {
                 }
             }
         }
+        .readableContentWidth()
     }
 }
