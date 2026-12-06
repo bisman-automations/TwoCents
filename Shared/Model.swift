@@ -108,6 +108,8 @@ final class Expense: NSManagedObject, Identifiable {
     /// The card or account it was paid with ("Apple Card", "Chase ••1234"). Never a full
     /// card number: imports keep only the last four digits.
     @NSManaged var paymentCard: String?
+    /// Kept for the record but left out of every total (a reimbursed work expense, say).
+    @NSManaged var excludeFromBudget: Bool
     @NSManaged var category: BudgetCategory?
     @NSManaged var household: Household?
 
@@ -286,7 +288,7 @@ enum BudgetModel {
     /// - 2 (app 1.1): BudgetCategory.rolloverEnabled, Expense.externalID, RecurringBill
     /// - 3 (app 1.2): Income, Goal, GoalContribution; BudgetCategory.incomePercent/isGiving;
     ///   Expense.tags/receiptImage/splitGroupID
-    /// - 4 (app 1.3): Expense.paymentCard, Income.externalID
+    /// - 4 (app 1.3): Expense.paymentCard/excludeFromBudget, Income.externalID
     ///
     /// Every change must stay CloudKit-compatible (optional or defaulted attributes,
     /// optional relationships with inverses) and lightweight-migratable (add, don't
@@ -481,7 +483,10 @@ enum BudgetModel {
         }
 
         if version >= 4 {
-            expenseProps.append(attribute("paymentCard", .stringAttributeType))
+            expenseProps.append(contentsOf: [
+                attribute("paymentCard", .stringAttributeType),
+                attribute("excludeFromBudget", .booleanAttributeType, default: false),
+            ])
         }
 
         household.properties = householdProps

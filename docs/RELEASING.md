@@ -50,7 +50,7 @@ If a store ever fails to migrate, the app deletes the local copy and downloads e
 
 **1.2 adds model version 3** (Income, Goal, GoalContribution, and new category and expense fields, including the receipt image, which syncs as an asset). Before releasing 1.2, run the Debug build's **Initialize CloudKit Schema** (or `scripts/setup-cloudkit-schema.sh`) and deploy the schema to Production, the same as for 1.1.
 
-**1.3 adds model version 4** (Expense.paymentCard, Income.externalID). Deploy the CloudKit schema again before releasing 1.3.
+**1.3 adds model version 4** (Expense.paymentCard and excludeFromBudget, Income.externalID). Deploy the CloudKit schema again before releasing 1.3.
 
 ## Apple Card import (FinanceKit)
 

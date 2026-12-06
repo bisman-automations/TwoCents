@@ -143,6 +143,7 @@ final class MigrationTests: XCTestCase {
         let migrated = try new.viewContext.fetch(Expense.request()).first
         XCTAssertEqual(migrated?.tags, "christmas")
         XCTAssertNil(migrated?.paymentCard)
+        XCTAssertEqual(migrated?.excludeFromBudget, false)
     }
 
     func testCardLabelsKeepOnlyLastFourDigits() {

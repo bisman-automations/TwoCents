@@ -292,7 +292,7 @@ enum BudgetStore {
         var spentByCategory: [NSManagedObjectID: Int64] = [:]
         var uncategorized: Int64 = 0
         var bySpender: [String: Int64] = [:]
-        for expense in expenses {
+        for expense in expenses where !expense.excludeFromBudget {
             if let category = expense.category, !category.isArchived {
                 spentByCategory[category.objectID, default: 0] += expense.amountCents
             } else {
@@ -326,7 +326,7 @@ enum BudgetStore {
         guard let earliestAllowed = calendar.date(byAdding: .month, value: -12, to: monthStart) else { return 0 }
 
         let request = Expense.request()
-        request.predicate = NSPredicate(format: "category == %@ AND date >= %@ AND date < %@",
+        request.predicate = NSPredicate(format: "category == %@ AND excludeFromBudget == NO AND date >= %@ AND date < %@",
                                         category, earliestAllowed as NSDate, monthStart as NSDate)
         let expenses = (try? context.fetch(request)) ?? []
         guard let firstDate = expenses.compactMap(\.date).min() else { return 0 }
@@ -358,7 +358,7 @@ enum BudgetStore {
     static func remaining(in category: BudgetCategory, month: Date = .now) -> Int64 {
         guard let household = category.household else { return 0 }
         let spent = expenses(in: household, month: month)
-            .filter { $0.category == category }
+            .filter { $0.category == category && !$0.excludeFromBudget }
             .reduce(0) { $0 + $1.amountCents }
         return category.limit(income: incomeTotal(in: household, month: month))
             + carry(for: category, before: month) - spent
@@ -437,7 +437,7 @@ enum BudgetStore {
     static func givingTotal(in household: Household, year: Date = .now) -> Int64 {
         guard let interval = Calendar.current.dateInterval(of: .year, for: year) else { return 0 }
         let request = Expense.request()
-        request.predicate = NSPredicate(format: "household == %@ AND category.isGiving == YES AND date >= %@ AND date < %@",
+        request.predicate = NSPredicate(format: "household == %@ AND category.isGiving == YES AND excludeFromBudget == NO AND date >= %@ AND date < %@",
                                         household, interval.start as NSDate, interval.end as NSDate)
         return ((try? context.fetch(request)) ?? []).reduce(0) { $0 + $1.amountCents }
     }

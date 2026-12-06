@@ -64,6 +64,18 @@ struct ActivityView: View {
                         ForEach(day.items) { expense in
                             Button { editing = expense } label: { ExpenseRow(expense: expense) }
                                 .buttonStyle(.plain)
+                                .swipeActions(edge: .leading) {
+                                    if PersistenceController.shared.canEdit(expense) {
+                                        Button {
+                                            expense.excludeFromBudget.toggle()
+                                            try? BudgetStore.save()
+                                        } label: {
+                                            Label(expense.excludeFromBudget ? "Include" : "Leave Out",
+                                                  systemImage: expense.excludeFromBudget ? "plus.circle" : "minus.circle")
+                                        }
+                                        .tint(.gray)
+                                    }
+                                }
                                 .swipeActions {
                                     if PersistenceController.shared.canEdit(expense) {
                                         Button(role: .destructive) {
@@ -76,7 +88,7 @@ struct ActivityView: View {
                         HStack {
                             Text(dayTitle(day.day))
                             Spacer()
-                            Text(Money.format(day.items.reduce(0) { $0 + $1.amountCents }))
+                            Text(Money.format(day.items.filter { !$0.excludeFromBudget }.reduce(0) { $0 + $1.amountCents }))
                         }
                     }
                 }
@@ -135,9 +147,16 @@ struct ExpenseRow: View {
                 }
             }
             Spacer()
-            Text(Money.format(expense.amountCents))
-                .font(.body.weight(.semibold))
-                .monospacedDigit()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(Money.format(expense.amountCents))
+                    .font(.body.weight(.semibold))
+                    .monospacedDigit()
+                    .strikethrough(expense.excludeFromBudget)
+                    .foregroundStyle(expense.excludeFromBudget ? .secondary : .primary)
+                if expense.excludeFromBudget {
+                    Text("Not in budget").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
         }
         .contentShape(Rectangle())
     }

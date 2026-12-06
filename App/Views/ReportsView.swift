@@ -179,7 +179,7 @@ private struct YearReport: View {
         let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)) ?? .now
         let end = calendar.date(byAdding: .year, value: 1, to: start) ?? .now
         _expenses = FetchRequest(sortDescriptors: [NSSortDescriptor(key: "date", ascending: true)],
-                                 predicate: NSPredicate(format: "household == %@ AND date >= %@ AND date < %@",
+                                 predicate: NSPredicate(format: "household == %@ AND excludeFromBudget == NO AND date >= %@ AND date < %@",
                                                         household, start as NSDate, end as NSDate))
         _incomes = FetchRequest(sortDescriptors: [],
                                 predicate: NSPredicate(format: "household == %@ AND date >= %@ AND date < %@",
