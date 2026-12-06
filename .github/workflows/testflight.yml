@@ -133,6 +133,13 @@ jobs:
     # The Mac app shares the iPhone app's bundle ID (universal purchase). It needs the
     # macOS platform added to the app in App Store Connect; until then this job fails
     # without affecting the iPhone build.
+    #
+    # Runs after the iPhone archive, not alongside it: both runners start without a
+    # signing certificate, and when they ask App Store Connect for one at the same
+    # moment, one gets "You already have a current Development certificate or a
+    # pending certificate request" and fails.
+    needs: upload
+    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 45
     continue-on-error: true
