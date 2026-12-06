@@ -4,6 +4,7 @@ import CoreData
 struct ExpenseEditorView: View {
     let household: Household
     var expense: Expense? = nil
+    var initialCategoryID: UUID? = nil
 
     @Environment(\.dismiss) private var dismiss
     @State private var amountText = ""
@@ -111,6 +112,10 @@ struct ExpenseEditorView: View {
     private func load() {
         knownTags = BudgetStore.knownTags(in: household)
         guard let expense else {
+            if let initialCategoryID {
+                categoryID = initialCategoryID
+                userPickedCategory = true
+            }
             amountFocused = true
             return
         }

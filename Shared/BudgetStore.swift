@@ -247,7 +247,7 @@ enum BudgetStore {
 
     // MARK: Summaries
 
-    static func monthInterval(for date: Date, calendar: Calendar = .current) -> DateInterval {
+    nonisolated static func monthInterval(for date: Date, calendar: Calendar = .current) -> DateInterval {
         calendar.dateInterval(of: .month, for: date) ?? DateInterval(start: date, duration: 0)
     }
 

@@ -27,6 +27,7 @@ struct ReportsView: View {
     }
 }
 
+@MainActor
 struct ReportData {
     struct MonthTotal: Identifiable {
         let month: Date
