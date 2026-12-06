@@ -13,6 +13,17 @@ enum ScreenshotMode {
         return args[index + 1]
     }
 
+    /// A made-up Apple Card export for the import screenshot (`-screenshotScene import`).
+    static let demoImportCSV = """
+    Transaction Date,Clearing Date,Description,Merchant,Category,Type,Amount (USD),Purchased By
+    12/04/2026,12/05/2026,"HY-VEE #1234",Hy-Vee,Grocery,Purchase,96.18,Sarah Sample
+    12/04/2026,12/05/2026,"TARGET 00012345",Target,Shopping,Purchase,48.27,Sarah Sample
+    12/03/2026,12/04/2026,"SHELL OIL 5744",Shell,Gas,Purchase,51.60,Mike Sample
+    12/03/2026,12/04/2026,"PANERA BREAD #601",Panera Bread,Restaurants,Purchase,23.94,Mike Sample
+    12/02/2026,12/03/2026,"RETURN TARGET 00012345",Target,Shopping,Credit,-19.99,Sarah Sample
+    12/01/2026,12/02/2026,"ACH DEPOSIT INTERNET TRANSFER",Payment,Payment,Payment,-800.00,Mike Sample
+    """
+
     /// (category, merchant, cents, spender, source)
     private static let demoExpenses: [(String, String, Int64, String, ExpenseSource)] = [
         ("Groceries", "Costco", 214_67, "Mike", .wallet),
@@ -64,6 +75,7 @@ enum ScreenshotMode {
             expense.category = categories[item.0]
             expense.spenderName = item.3
             expense.source = item.4.rawValue
+            expense.paymentCard = item.3 == "Mike" ? "Apple Card" : "Chase Freedom"
             expense.date = date
             expense.createdAt = date
             expense.household = household
@@ -76,6 +88,13 @@ enum ScreenshotMode {
         let giving = BudgetStore.insert(BudgetCategory.self, near: household, in: context)
         giving.id = UUID(); giving.name = "Tithe"; giving.emoji = "⛪️"; giving.incomePercent = 5
         giving.isGiving = true; giving.sortOrder = -1; giving.household = household
+        for (offset, cents) in [(0, Int64(61_25)), (7, 61_25)] {
+            let tithe = BudgetStore.insert(Expense.self, near: household, in: context)
+            let date = min(calendar.date(byAdding: .day, value: offset, to: monthStart) ?? .now, .now)
+            tithe.id = UUID(); tithe.amountCents = cents; tithe.merchant = "St. Joseph Parish"
+            tithe.category = giving; tithe.spenderName = "Mike"; tithe.source = ExpenseSource.app.rawValue
+            tithe.date = date; tithe.createdAt = date; tithe.household = household
+        }
         for (name, emoji, target, monthly, saved) in [("Christmas", "🎄", Int64(800_00), Int64(100_00), Int64(560_00)),
                                                        ("Vacation", "🏖️", 2_500_00, 150_00, 900_00)] {
             let goal = BudgetStore.insert(Goal.self, near: household, in: context)

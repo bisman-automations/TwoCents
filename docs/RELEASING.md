@@ -99,6 +99,10 @@ From 1.3, Two Cents supports iPad (`TARGETED_DEVICE_FAMILY = 1,2`), so App Store
 
 To capture screenshots without uploading them, run the Screenshots workflow by hand and untick **upload** (only possible once the workflow is on main), or push a commit to a `release/*` branch with `[screenshots]` in its message.
 
+## Custom product pages
+
+Four extra product pages (iMessage, Faith and Giving, Apple Card Import, Goals and Reports) can be created once the app is live. See [CUSTOM_PRODUCT_PAGES.md](CUSTOM_PRODUCT_PAGES.md).
+
 ## Before the first submission
 
 Fill in the store listing in App Store Connect:

@@ -1,0 +1,29 @@
+{
+  "_comment": "Custom product pages for scripts/create_custom_product_pages.py. Screenshots are matched by name from the Screenshots workflow's artifact: 'medium-01-Budget' style names, without the device prefix. Promotional text is at most 170 characters.",
+  "pages": [
+    {
+      "name": "Budget in iMessage",
+      "promotionalText": "Log a purchase right in your Messages thread with your spouse. Two Cents keeps your shared budget in sync over iCloud, so you both always know what's left.",
+      "deepLink": "twocents://tab/activity",
+      "screenshots": ["iMessage-01-Bubbles", "iMessage-02-LogExpense", "01-Budget", "02-Activity"]
+    },
+    {
+      "name": "Faith and Giving",
+      "promotionalText": "Put giving first. Set your tithe as a percentage of income, see what you've given this year, and budget together as a couple with Christ at the center.",
+      "deepLink": "twocents://tab/reports",
+      "screenshots": ["cpp-giving-01-Budget", "cpp-giving-03-Tithe", "cpp-giving-02-Reports", "03-People"]
+    },
+    {
+      "name": "Apple Card Import",
+      "promotionalText": "Import Apple Card and bank transactions in seconds. Two Cents files each purchase, shows which card was used, and skips card payments so nothing counts twice.",
+      "deepLink": "twocents://tab/activity",
+      "screenshots": ["cpp-import-01-Preview", "cpp-import-02-Activity", "01-Budget", "03-People"]
+    },
+    {
+      "name": "Goals and Reports",
+      "promotionalText": "Save for Christmas, a vacation or car repairs. Log paychecks to see what's left to assign, and look back on your year with clear reports and exports.",
+      "deepLink": "twocents://tab/reports",
+      "screenshots": ["cpp-goals-01-Goals", "cpp-goals-02-Christmas", "cpp-goals-03-Reports", "01-Budget"]
+    }
+  ]
+}

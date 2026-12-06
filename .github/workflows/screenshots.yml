@@ -109,8 +109,8 @@ jobs:
         timeout-minutes: 85
         run: |
           set -o pipefail
-          rm -rf fastlane/screenshots/en-US fastlane/screenshots-duo
-          mkdir -p fastlane/screenshots/en-US fastlane/screenshots-duo
+          rm -rf fastlane/screenshots/en-US fastlane/screenshots-duo fastlane/custom-product-pages
+          mkdir -p fastlane/screenshots/en-US fastlane/screenshots-duo fastlane/custom-product-pages
           for size in medium large ipad duo; do
             case "$size" in
               medium) UDID="${{ steps.sims.outputs.medium_udid }}" ;;
@@ -142,7 +142,7 @@ jobs:
             python3 scripts/collect_screenshots.py "$RUNNER_TEMP/$size-attachments" "$size" "$OUT"
             xcrun simctl shutdown "$UDID" || true
           done
-          find fastlane/screenshots fastlane/screenshots-duo -type f | sort
+          find fastlane/screenshots fastlane/screenshots-duo fastlane/custom-product-pages -type f | sort
 
       - name: Save screenshots
         if: always()
@@ -152,6 +152,7 @@ jobs:
           path: |
             fastlane/screenshots/en-US
             fastlane/screenshots-duo
+            fastlane/custom-product-pages
           if-no-files-found: warn
 
       - uses: ruby/setup-ruby@v1

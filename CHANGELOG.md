@@ -9,6 +9,7 @@ All notable changes to Two Cents are documented here.
 - **Which card**: every expense can say what it was paid with. Imports fill it in: Apple Card files and Apple Card/Apple Cash purchases are labeled automatically, bank files with a card or account column show the last four digits, and you can name a card ("Chase Freedom") in the import preview and Two Cents remembers it. Add or change it on any expense, filter Activity by card, and see totals by card in Reports and the CSV export.
 - **Money in from imports**: imports no longer drop credits. Paychecks and deposits can come in as income (for Left to Assign), returns as refunds that give money back to their category, card payments are labeled Card Payment and not added (they pay for purchases already in the budget), and transfers are skipped. You choose for each one in the import preview. Expenses can also be marked as a refund by hand.
 - **Leave an expense out of the budget**: keep it in Activity for your records without counting it toward any totals (a reimbursed work expense, say). Switch it in the expense, or swipe right in Activity (right-click on the Mac).
+- Links like `twocents://tab/reports` open a specific tab (used by the App Store's custom product pages).
 - **iPhone Duo**: fills the inner display when unfolded and moves back to the outer display when folded. Lists keep a comfortable reading width on wide screens.
 
 ## [1.2.0] - Unreleased
