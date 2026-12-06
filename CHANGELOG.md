@@ -6,6 +6,7 @@ All notable changes to Two Cents are documented here.
 
 ### Added
 - **iPad**: Two Cents runs on iPad, with a sidebar, every orientation, Split View and Stage Manager, an extra-large Home Screen widget, and the Messages app on iPad. One purchase covers iPhone, iPad, Mac and Apple Watch.
+- **Which card**: every expense can say what it was paid with. Imports fill it in: Apple Card files and Apple Card/Apple Cash purchases are labeled automatically, bank files with a card or account column show the last four digits, and you can name a card ("Chase Freedom") in the import preview and Two Cents remembers it. Add or change it on any expense, filter Activity by card, and see totals by card in Reports and the CSV export.
 - **iPhone Duo**: fills the inner display when unfolded and moves back to the outer display when folded. Lists keep a comfortable reading width on wide screens.
 
 ## [1.2.0] - Unreleased

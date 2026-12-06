@@ -322,6 +322,7 @@ private struct MacActivityView: View {
             TableColumn("Merchant") { Text($0.title) }
             TableColumn("Category") { e in Text(e.category.map { "\($0.displayEmoji) \($0.displayName)" } ?? "—") }
             TableColumn("Who") { Text($0.spenderName ?? "") }.width(min: 70, ideal: 90)
+            TableColumn("Card") { Text($0.paymentCard ?? "") }.width(min: 70, ideal: 110)
             TableColumn("Tags") { e in
                 HStack(spacing: 4) {
                     if e.receiptImage != nil { Image(systemName: "doc.text.image").help("Has receipt") }
@@ -582,6 +583,7 @@ struct MacExpenseEditor: View {
     @State private var date = Date.now
     @State private var categoryID: UUID?
     @State private var tags = ""
+    @State private var card = ""
     @State private var receipt: Data?
     @State private var pickingReceipt = false
 
@@ -601,6 +603,7 @@ struct MacExpenseEditor: View {
                 }
             DatePicker("Date", selection: $date, displayedComponents: .date)
             TextField("Note", text: $note)
+            TextField("Paid with", text: $card, prompt: Text("Card (optional)"))
             TextField("Tags", text: $tags, prompt: Text("vacation, christmas"))
             LabeledContent("Receipt") {
                 HStack {
@@ -632,6 +635,7 @@ struct MacExpenseEditor: View {
             amount = Money.plain(expense.amountCents); merchant = expense.merchant ?? ""
             note = expense.note ?? ""; date = expense.date ?? .now; categoryID = expense.category?.id
             tags = expense.tagList.joined(separator: ", "); receipt = expense.receiptImage
+            card = expense.paymentCard ?? ""
         }
     }
 
@@ -640,12 +644,13 @@ struct MacExpenseEditor: View {
         let category = household.activeCategories.first { $0.id == categoryID }
         if let expense {
             expense.receiptImage = receipt
+            expense.paymentCard = card.trimmingCharacters(in: .whitespaces).nilIfEmpty
             try? BudgetStore.update(expense, amountCents: cents, category: category, merchant: merchant,
                                     note: note, date: date, tags: tags)
         } else {
             _ = try? BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
                                             note: note, date: date, source: .app, household: household,
-                                            tags: tags, receipt: receipt)
+                                            tags: tags, receipt: receipt, card: card)
         }
         dismiss()
     }

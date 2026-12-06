@@ -18,6 +18,8 @@ struct ExpenseEditorView: View {
     @State private var receipt: Data?
     @State private var splitting = false
     @State private var knownTags: [String] = []
+    @State private var card = ""
+    @State private var knownCards: [String] = []
     @FocusState private var amountFocused: Bool
 
     private var categories: [BudgetCategory] { BudgetStore.categories(in: household) }
@@ -49,6 +51,19 @@ struct ExpenseEditorView: View {
                         }
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                     TextField("Note", text: $note, axis: .vertical)
+                }
+                Section("Paid With") {
+                    TextField("Card (optional)", text: $card)
+                    let suggestions = knownCards.filter { $0 != card }
+                    if !suggestions.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(suggestions.prefix(6), id: \.self) { name in
+                                    Button(name) { card = name }.buttonStyle(.bordered).font(.caption)
+                                }
+                            }
+                        }
+                    }
                 }
                 Section("Tags") {
                     TagEditor(tags: $tags, suggestions: knownTags)
@@ -111,6 +126,7 @@ struct ExpenseEditorView: View {
 
     private func load() {
         knownTags = BudgetStore.knownTags(in: household)
+        knownCards = BudgetStore.knownCards(in: household)
         guard let expense else {
             if let initialCategoryID {
                 categoryID = initialCategoryID
@@ -126,6 +142,7 @@ struct ExpenseEditorView: View {
         categoryID = expense.category?.id
         tags = expense.tagList
         receipt = expense.receiptImage
+        card = expense.paymentCard ?? ""
         userPickedCategory = true
     }
 
@@ -135,13 +152,14 @@ struct ExpenseEditorView: View {
         do {
             if let expense {
                 expense.receiptImage = receipt
+                expense.paymentCard = card.trimmingCharacters(in: .whitespaces).nilIfEmpty
                 try BudgetStore.update(expense, amountCents: cents, category: category,
                                        merchant: merchant, note: note, date: date,
                                        tags: tags.joined(separator: ","))
             } else {
                 try BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
                                            note: note, date: date, source: .app, household: household,
-                                           tags: tags.joined(separator: ","), receipt: receipt)
+                                           tags: tags.joined(separator: ","), receipt: receipt, card: card)
             }
             dismiss()
         } catch {

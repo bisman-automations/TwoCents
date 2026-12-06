@@ -113,7 +113,7 @@ struct ExpenseRow: View {
                 Text(expense.title).font(.body.weight(.medium)).lineLimit(1)
                 HStack(spacing: 4) {
                     Image(systemName: expense.expenseSource.systemImage)
-                    Text([expense.spenderName, expense.category?.displayName].compactMap { $0 }.joined(separator: " · "))
+                    Text([expense.spenderName, expense.category?.displayName, expense.paymentCard].compactMap { $0 }.joined(separator: " · "))
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -148,6 +148,7 @@ struct ActivityFilterMenu: View {
     let household: Household
     @State private var people: [String] = []
     @State private var tags: [String] = []
+    @State private var cards: [String] = []
 
     var body: some View {
         Menu {
@@ -169,10 +170,16 @@ struct ActivityFilterMenu: View {
                     ForEach(tags, id: \.self) { Text("#\($0)").tag(String?.some($0)) }
                 }
             }
+            if !cards.isEmpty {
+                Picker("Card", selection: $filter.card) {
+                    Text("Any Card").tag(String?.none)
+                    ForEach(cards, id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+            }
             Toggle("With Receipt", isOn: $filter.receiptsOnly)
             if filter.hasMenuFilters {
                 Button("Clear Filters", role: .destructive) {
-                    filter.categoryID = nil; filter.person = nil; filter.tag = nil; filter.receiptsOnly = false
+                    filter.categoryID = nil; filter.person = nil; filter.tag = nil; filter.card = nil; filter.receiptsOnly = false
                 }
             }
         } label: {
@@ -181,6 +188,7 @@ struct ActivityFilterMenu: View {
         .accessibilityLabel("Filter")
         .onAppear {
             tags = BudgetStore.knownTags(in: household)
+            cards = BudgetStore.knownCards(in: household)
             let names = ((household.expenses as? Set<Expense>) ?? []).compactMap(\.spenderName)
             people = Array(Set(names)).sorted()
         }

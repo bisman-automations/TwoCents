@@ -37,6 +37,9 @@ enum AppleCardImporter {
         let query = TransactionQuery(sortDescriptors: [SortDescriptor(\.transactionDate, order: .reverse)],
                                      predicate: predicate, limit: 500, offset: nil)
         let transactions = try await store.transactions(query: query)
+        // "Apple Card", "Apple Cash", "Savings": which account each purchase came from.
+        let accounts = (try? await store.accounts(query: AccountQuery(sortDescriptors: [], predicate: nil, limit: nil, offset: nil))) ?? []
+        let accountNames = Dictionary(accounts.map { ($0.id, $0.displayName) }, uniquingKeysWith: { a, _ in a })
 
         var imported: [ImportedTransaction] = []
         var skipped = 0
@@ -54,7 +57,8 @@ enum AppleCardImporter {
                 amountCents: cents,
                 sourceCategory: nil,
                 type: nil,
-                purchasedBy: nil))
+                purchasedBy: nil,
+                card: accountNames[t.accountID] ?? "Apple Card"))
         }
         return ImportParseResult(transactions: imported, skipped: skipped, formatName: "Apple Card")
     }

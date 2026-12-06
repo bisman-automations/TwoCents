@@ -50,6 +50,8 @@ struct ReportData {
     let categories: [CategoryTotal]
     let expenses: [Expense]
     let givingTotal: Int64
+    /// Year totals by card, biggest first. Expenses without a card are left out.
+    let byCard: [(card: String, total: Int64)]
 
     var totalSpent: Int64 { months.reduce(0) { $0 + $1.spent } }
     var totalIncome: Int64 { months.reduce(0) { $0 + $1.income } }
@@ -106,6 +108,9 @@ struct ReportData {
         }
         .sorted { $0.total > $1.total }
         givingTotal = giving
+        byCard = Dictionary(grouping: expenses.filter { $0.paymentCard != nil }, by: { $0.paymentCard! })
+            .map { (card: $0.key, total: $0.value.reduce(0) { $0 + $1.amountCents }) }
+            .sorted { $0.total > $1.total }
     }
 
     // MARK: Export
@@ -115,7 +120,7 @@ struct ReportData {
             value.contains(where: { ",\"\n".contains($0) }) ? "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\"" : value
         }
         let dateFormat = Date.ISO8601FormatStyle().year().month().day()
-        var lines = ["Date,Merchant,Category,Amount,Person,Tags,Note"]
+        var lines = ["Date,Merchant,Category,Amount,Person,Card,Tags,Note"]
         for e in expenses.sorted(by: { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }) {
             lines.append([
                 e.date.map { $0.formatted(dateFormat) } ?? "",
@@ -123,6 +128,7 @@ struct ReportData {
                 field(e.category?.displayName ?? "Uncategorized"),
                 Money.plain(e.amountCents),
                 field(e.spenderName ?? ""),
+                field(e.paymentCard ?? ""),
                 field(e.tagList.joined(separator: " ")),
                 field(e.note ?? ""),
             ].joined(separator: ","))
@@ -237,6 +243,18 @@ private struct YearReport: View {
                 Text("By Category")
             } footer: {
                 Text("Arrows compare \(changeMonthName) with the month before.")
+            }
+
+            if !data.byCard.isEmpty {
+                Section("By Card") {
+                    ForEach(data.byCard, id: \.card) { row in
+                        LabeledContent {
+                            Text(Money.format(row.total, showCents: false)).monospacedDigit()
+                        } label: {
+                            Label(row.card, systemImage: "creditcard")
+                        }
+                    }
+                }
             }
 
             Section("Export") {

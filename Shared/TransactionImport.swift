@@ -62,6 +62,8 @@ struct ImportedTransaction: Identifiable, Hashable, Sendable {
     let sourceCategory: String?
     let type: String?
     let purchasedBy: String?
+    /// The card or account it was charged to, if the file says ("Apple Card", "••1234").
+    var card: String? = nil
 }
 
 struct ImportParseResult: Sendable {
@@ -94,6 +96,8 @@ enum TransactionImporter {
     private static let categoryColumns = ["category"]
     private static let typeColumns = ["type", "transaction type"]
     private static let purchasedByColumns = ["purchased by", "card member", "cardholder", "card holder"]
+    private static let cardColumns = ["card no.", "card number", "card", "card last 4", "last 4", "account",
+                                      "account number", "account name", "account #"]
 
     /// Transaction types that aren't spending.
     private static let skippedTypes = ["payment", "credit", "refund", "return", "daily cash", "adjustment", "transfer"]
@@ -114,6 +118,7 @@ enum TransactionImporter {
         let categoryIndex = column(categoryColumns)
         let typeIndex = column(typeColumns)
         let purchasedByIndex = column(purchasedByColumns)
+        let cardIndex = column(cardColumns)
 
         let isAppleCard = names.contains("purchased by") && names.contains("clearing date")
 
@@ -150,7 +155,8 @@ enum TransactionImporter {
             transactions.append(ImportedTransaction(
                 id: id, date: date, merchant: merchant, details: details, amountCents: cents,
                 sourceCategory: value(row, categoryIndex), type: type,
-                purchasedBy: value(row, purchasedByIndex)))
+                purchasedBy: value(row, purchasedByIndex),
+                card: isAppleCard ? "Apple Card" : value(row, cardIndex).flatMap(cardLabel)))
         }
         if transactions.isEmpty && skipped == 0 { throw ImportError.empty }
         return ImportParseResult(transactions: transactions.sorted { $0.date > $1.date },
@@ -159,6 +165,15 @@ enum TransactionImporter {
     }
 
     // MARK: Helpers
+
+    /// A safe label for a card column: the last four digits of a number ("••1234"), or
+    /// a short name ("Freedom Unlimited"). Full card numbers are never kept.
+    static func cardLabel(_ text: String) -> String? {
+        let digits = text.filter(\.isNumber)
+        if digits.count >= 4 { return "••" + digits.suffix(4) }
+        let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : String(name.prefix(40))
+    }
 
     static func parseAmount(_ text: String) -> Int64? {
         var s = text.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "$", with: "")
@@ -305,7 +320,26 @@ enum ImportMatcher {
     }
 
     /// Saves the chosen rows as expenses. Returns how many were added.
-    static func commit(_ candidates: [ImportCandidate], to household: Household) throws -> Int {
+    /// Card name for a detected card label ("••1234" → "Chase Freedom"), remembered per device.
+    static func cardName(for detected: String?) -> String {
+        guard let detected, !detected.isEmpty else {
+            return AppConfig.sharedDefaults.string(forKey: "lastImportCard") ?? ""
+        }
+        return (AppConfig.sharedDefaults.dictionary(forKey: "cardNames") as? [String: String])?[detected] ?? detected
+    }
+
+    static func rememberCardName(_ name: String, for detected: String?) {
+        guard let detected, !detected.isEmpty else {
+            AppConfig.sharedDefaults.set(name, forKey: "lastImportCard")
+            return
+        }
+        var map = (AppConfig.sharedDefaults.dictionary(forKey: "cardNames") as? [String: String]) ?? [:]
+        map[detected] = name
+        AppConfig.sharedDefaults.set(map, forKey: "cardNames")
+    }
+
+    static func commit(_ candidates: [ImportCandidate], to household: Household,
+                       cardNames: [String: String] = [:]) throws -> Int {
         let chosen = candidates.filter(\.include)
         let categoriesByID = Dictionary(uniqueKeysWithValues: household.activeCategories.compactMap { c in c.id.map { ($0, c) } })
         let fallback = BudgetStore.fallbackCategory(in: household)
@@ -315,7 +349,8 @@ enum ImportMatcher {
             try BudgetStore.addExpense(amountCents: t.amountCents, category: category, merchant: t.merchant,
                                        note: nil, date: t.date, source: t.id.hasPrefix("fk:") ? .financeKit : .imported,
                                        household: household,
-                                       spender: candidate.spender, externalID: t.id, save: false)
+                                       spender: candidate.spender, externalID: t.id,
+                                       card: (cardNames[t.card ?? ""] ?? t.card)?.nilIfEmpty, save: false)
             if let source = t.sourceCategory?.lowercased(), source != "other" {
                 BudgetStore.learn(merchant: "cardcategory " + source, category: category, household: household)
             }

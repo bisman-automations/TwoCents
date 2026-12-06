@@ -184,7 +184,7 @@ enum BudgetStore {
     static func addExpense(amountCents: Int64, category: BudgetCategory?, merchant: String?,
                            note: String?, date: Date = .now, source: ExpenseSource,
                            household: Household, spender: String? = nil, externalID: String? = nil,
-                           tags: String? = nil, receipt: Data? = nil,
+                           tags: String? = nil, receipt: Data? = nil, card: String? = nil,
                            save shouldSave: Bool = true) throws -> Expense {
         let expense = insert(Expense.self, near: household, in: context)
         expense.id = UUID()
@@ -199,6 +199,7 @@ enum BudgetStore {
         expense.externalID = externalID
         expense.tags = Expense.joinTags([tags ?? ""])
         expense.receiptImage = receipt
+        expense.paymentCard = card?.trimmingCharacters(in: .whitespaces).nilIfEmpty
         expense.household = household
         if let merchant = expense.merchant, let category {
             learn(merchant: merchant, category: category, household: household)
@@ -231,6 +232,17 @@ enum BudgetStore {
         request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
         request.fetchLimit = 1
         return try? context.fetch(request).first
+    }
+
+    /// Cards used before in this budget, most used first, for suggestions and filters.
+    static func knownCards(in household: Household) -> [String] {
+        let request = Expense.request()
+        request.predicate = NSPredicate(format: "household == %@ AND paymentCard != nil", household)
+        var counts: [String: Int] = [:]
+        for expense in (try? context.fetch(request)) ?? [] {
+            if let card = expense.paymentCard { counts[card, default: 0] += 1 }
+        }
+        return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 
     static func expense(externalID: String) -> Expense? {
@@ -451,6 +463,7 @@ enum BudgetStore {
             copy.spenderName = expense.spenderName
             copy.source = expense.source
             copy.splitGroupID = group
+            copy.paymentCard = expense.paymentCard
             copy.household = household
         }
         try save()

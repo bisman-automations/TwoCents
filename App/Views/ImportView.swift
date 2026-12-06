@@ -37,6 +37,9 @@ struct ImportPreviewView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var candidates: [ImportCandidate] = []
     @State private var cardholders: [String: String] = [:]
+    /// Detected card label ("" when the file doesn't say) → the name to save.
+    @State private var cards: [String: String] = [:]
+    @State private var knownCards: [String] = []
     @State private var errorMessage: String?
     @State private var importedCount: Int?
 
@@ -58,6 +61,33 @@ struct ImportPreviewView: View {
                         Text("\(pending.result.skipped) payments, credits or refunds were skipped.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
+                }
+
+                Section {
+                    ForEach(cards.keys.sorted(), id: \.self) { detected in
+                        LabeledContent(detected.isEmpty ? "Card" : detected) {
+                            TextField("Optional", text: Binding(
+                                get: { cards[detected] ?? "" },
+                                set: { cards[detected] = $0 }))
+                            .multilineTextAlignment(.trailing)
+                        }
+                    }
+                    let unused = knownCards.filter { !cards.values.contains($0) }
+                    if cards.count == 1, let only = cards.keys.first, !unused.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(unused.prefix(6), id: \.self) { card in
+                                    Button(card) { cards[only] = card }
+                                        .buttonStyle(.bordered)
+                                        .font(.caption)
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Paid With")
+                } footer: {
+                    Text("Name the card these were charged to, like \"Chase Freedom\". Two Cents remembers it for next time.")
                 }
 
                 if !cardholders.isEmpty {
@@ -114,12 +144,17 @@ struct ImportPreviewView: View {
         candidates = ImportMatcher.candidates(for: pending.result.transactions, in: household)
         for candidate in candidates {
             if let holder = candidate.transaction.purchasedBy { cardholders[holder] = candidate.spender }
+            let detected = candidate.transaction.card ?? ""
+            if cards[detected] == nil { cards[detected] = ImportMatcher.cardName(for: candidate.transaction.card) }
         }
+        knownCards = BudgetStore.knownCards(in: household)
     }
 
     private func commit() {
         do {
-            importedCount = try ImportMatcher.commit(candidates, to: household)
+            let names = cards.mapValues { $0.trimmingCharacters(in: .whitespaces) }
+            for (detected, name) in names { ImportMatcher.rememberCardName(name, for: detected.nilIfEmpty) }
+            importedCount = try ImportMatcher.commit(candidates, to: household, cardNames: names)
             #if os(iOS)
             if pending.result.formatName == "Apple Card" { AppleCardImporter.markImported() }
             #endif
