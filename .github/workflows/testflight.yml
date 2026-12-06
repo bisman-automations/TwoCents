@@ -71,6 +71,10 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
+      # The archive is signed ad hoc (entitlements included) so it needs no certificate.
+      # The export step below re-signs it with Apple's cloud-managed distribution
+      # certificate. Archiving with automatic signing made every fresh runner create a new
+      # Apple Development certificate until the account hit Apple's limit.
       - name: Archive
         run: |
           set -o pipefail
@@ -80,12 +84,11 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/TwoCents.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            PROVISIONING_PROFILE_SPECIFIER= \
             MARKETING_VERSION="${{ steps.version.outputs.version }}" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | xcbeautify --renderer github-actions || exit 1
@@ -133,13 +136,6 @@ jobs:
     # The Mac app shares the iPhone app's bundle ID (universal purchase). It needs the
     # macOS platform added to the app in App Store Connect; until then this job fails
     # without affecting the iPhone build.
-    #
-    # Runs after the iPhone archive, not alongside it: both runners start without a
-    # signing certificate, and when they ask App Store Connect for one at the same
-    # moment, one gets "You already have a current Development certificate or a
-    # pending certificate request" and fails.
-    needs: upload
-    if: ${{ !cancelled() }}
     runs-on: xcode-27
     timeout-minutes: 45
     continue-on-error: true
@@ -177,6 +173,10 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
+      # The archive is signed ad hoc (entitlements included) so it needs no certificate.
+      # The export step below re-signs it with Apple's cloud-managed distribution
+      # certificate. Archiving with automatic signing made every fresh runner create a new
+      # Apple Development certificate until the account hit Apple's limit.
       - name: Archive
         run: |
           set -o pipefail
@@ -186,12 +186,11 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=macOS' \
             -archivePath "$RUNNER_TEMP/TwoCentsMac.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            PROVISIONING_PROFILE_SPECIFIER= \
             MARKETING_VERSION="${{ steps.version.outputs.version }}" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | xcbeautify --renderer github-actions || exit 1
