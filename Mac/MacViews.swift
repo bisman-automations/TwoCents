@@ -501,8 +501,7 @@ private struct MacBillEditor: View {
     }
 
     private func save() {
-        guard let positive = Money.cents(from: amount) else { return }
-        let cents = isRefund ? -positive : positive
+        guard let cents = Money.cents(from: amount) else { return }
         let category = household.activeCategories.first { $0.id == categoryID }
         if let bill {
             RecurringBills.update(bill, name: name, merchant: bill.merchant, amountCents: cents, dayOfMonth: day,
