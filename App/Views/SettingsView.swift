@@ -71,9 +71,11 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Link("Privacy Policy", destination: URL(string: "https://github.com/bisman-automations/TwoCents/blob/main/PRIVACY.md")!)
+                    NavigationLink { AboutView() } label: {
+                        Label("About Two Cents", systemImage: "info.circle")
+                    }
                 } footer: {
-                    Text("Your budget is stored only in your iCloud account and the accounts you share it with. The developer can't see it.")
+                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")) · Privacy, help and feedback")
                 }
 
                 Section {
