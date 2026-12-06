@@ -93,6 +93,11 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | xcbeautify --renderer github-actions || exit 1
 
+      - name: Show signed entitlements
+        run: |
+          APP=$(find "$RUNNER_TEMP/TwoCents.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
+          codesign -d --entitlements - --xml "$APP" | plutil -p - || true
+
       - name: Upload to App Store Connect
         run: |
           set -o pipefail
@@ -194,6 +199,11 @@ jobs:
             MARKETING_VERSION="${{ steps.version.outputs.version }}" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             | xcbeautify --renderer github-actions || exit 1
+
+      - name: Show signed entitlements
+        run: |
+          APP=$(find "$RUNNER_TEMP/TwoCentsMac.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
+          codesign -d --entitlements - --xml "$APP" | plutil -p - || true
 
       - name: Upload to App Store Connect
         run: |

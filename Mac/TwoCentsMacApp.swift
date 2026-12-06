@@ -34,6 +34,10 @@ struct TwoCentsMacApp: App {
                     .keyboardShortcut("i", modifiers: [.command, .shift])
             }
         }
+
+        Settings {
+            MacSettingsView()
+        }
     }
 }
 

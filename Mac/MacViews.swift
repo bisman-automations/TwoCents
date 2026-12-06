@@ -85,6 +85,7 @@ private struct MacWelcome: View {
         } description: {
             Text("Set up Two Cents on your iPhone first. Your budget appears here through iCloud a moment later. If your spouse invited you, open their invite link on this Mac.")
         } actions: {
+            SettingsLink { Text("Check iCloud Sync…") }
             Button("Create a Budget Here") { _ = try? BudgetStore.createHousehold(name: "Our Budget") }
         }
     }
