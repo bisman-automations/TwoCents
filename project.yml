@@ -262,6 +262,7 @@ targets:
       - App/Views/MonthJumpGrid.swift
       - App/Views/SharedSettingsViews.swift
       - App/Views/IncomeGoalsViews.swift
+      - App/Views/AboutView.swift
       - App/Views/ReportsView.swift
       - App/Views/AdaptiveLayout.swift
       - path: Resources/PrivacyInfo.xcprivacy

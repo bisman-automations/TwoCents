@@ -13,6 +13,9 @@ struct MacSettingsView: View {
             Tab("iCloud Sync", systemImage: "icloud") {
                 NavigationStack { SyncStatusView() }
             }
+            Tab("About", systemImage: "info.circle") {
+                NavigationStack { AboutView() }
+            }
         }
         .frame(width: 520, height: 440)
         .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
