@@ -65,6 +65,10 @@ struct BubblePayload: Equatable {
     var spender: String = ""
     var remainingCents: Int64 = 0
     var limitCents: Int64 = 0
+    /// What's left of the whole month's budget when the expense was logged (nil in
+    /// bubbles sent by older versions).
+    var overallRemainingCents: Int64?
+    var overallLimitCents: Int64?
 
     var url: URL {
         var components = URLComponents()
@@ -80,6 +84,10 @@ struct BubblePayload: Equatable {
         ]
         if let expenseID { items.append(URLQueryItem(name: "id", value: expenseID.uuidString)) }
         if let merchant { items.append(URLQueryItem(name: "merchant", value: merchant)) }
+        if let overallRemainingCents, let overallLimitCents {
+            items.append(URLQueryItem(name: "overallRemaining", value: String(overallRemainingCents)))
+            items.append(URLQueryItem(name: "overallLimit", value: String(overallLimitCents)))
+        }
         components.queryItems = items
         return components.url!
     }
@@ -101,6 +109,8 @@ struct BubblePayload: Equatable {
         spender = q["spender"] ?? ""
         remainingCents = Int64(q["remaining"] ?? "") ?? 0
         limitCents = Int64(q["limit"] ?? "") ?? 0
+        overallRemainingCents = q["overallRemaining"].flatMap { Int64($0) }
+        overallLimitCents = q["overallLimit"].flatMap { Int64($0) }
     }
 }
 
@@ -136,8 +146,12 @@ final class MessagesModel: ObservableObject {
         payload.spender = expense.spenderName ?? ""
         payload.remainingCents = BudgetStore.remaining(in: category)
         payload.limitCents = category.monthlyLimitCents
-        insert(payload)
         reload()
+        if let summary {
+            payload.overallRemainingCents = summary.totalRemainingCents
+            payload.overallLimitCents = summary.totalLimitCents
+        }
+        insert(payload)
     }
 
     func shareSummary() {
@@ -166,6 +180,11 @@ final class MessagesModel: ObservableObject {
             layout.trailingSubcaption = payload.remainingCents >= 0
                 ? "\(Money.format(payload.remainingCents, showCents: false)) left"
                 : "\(Money.format(-payload.remainingCents, showCents: false)) over"
+            if let overall = payload.overallRemainingCents {
+                layout.trailingCaption = overall >= 0
+                    ? "\(Money.format(overall, showCents: false)) left overall"
+                    : "\(Money.format(-overall, showCents: false)) over overall"
+            }
         case .summary:
             layout.caption = "\(payload.categoryName): \(Money.format(payload.remainingCents, showCents: false)) left"
             layout.subcaption = "\(Money.format(payload.amountCents, showCents: false)) of \(Money.format(payload.limitCents, showCents: false)) spent this month"
