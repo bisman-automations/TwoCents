@@ -131,7 +131,8 @@ Set your Team ID under **Signing & Capabilities**, or with `DEVELOPMENT_TEAM` in
 | Workflow | Runs when | What it does |
 |---|---|---|
 | **CI** | Every push to `main` and every pull request | Builds every target for the simulator |
-| **TestFlight** | A `v*` tag is pushed (for example, when a GitHub release is published) | Builds a signed copy and uploads it to TestFlight. Also captures App Store screenshots in the simulator and uploads them. |
+| **TestFlight** | A `v*` tag is pushed (for example, when a GitHub release is published) | Builds signed iPhone and Mac copies and uploads them to TestFlight. |
+| **Screenshots** | A TestFlight run succeeds, or on demand | Captures App Store screenshots in the simulator and uploads them. |
 | **App Store Release** | Started by hand | Submits a TestFlight build for App Review |
 
 See [docs/RELEASING.md](docs/RELEASING.md) for the one-time setup and the release steps.
