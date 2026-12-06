@@ -70,6 +70,10 @@ private struct MonthBudgetList: View {
     @FetchRequest private var categories: FetchedResults<BudgetCategory>
     /// Watched separately so changing the overall budget redraws this screen.
     @FetchRequest private var overallRecord: FetchedResults<BudgetCategory>
+    @FetchRequest private var incomes: FetchedResults<Income>
+    @FetchRequest private var goals: FetchedResults<Goal>
+    /// Watched so goal progress redraws when money is added.
+    @FetchRequest private var contributions: FetchedResults<GoalContribution>
 
     init(household: Household, month: Date) {
         self.household = household
@@ -90,6 +94,16 @@ private struct MonthBudgetList: View {
             sortDescriptors: [],
             predicate: NSPredicate(format: "household == %@ AND name == %@", household, Household.overallBudgetMarker)
         )
+        _incomes = FetchRequest(
+            sortDescriptors: [],
+            predicate: NSPredicate(format: "household == %@ AND date >= %@ AND date < %@",
+                                   household, interval.start as NSDate, interval.end as NSDate)
+        )
+        _goals = FetchRequest(
+            sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)],
+            predicate: NSPredicate(format: "household == %@ AND isArchived == NO", household)
+        )
+        _contributions = FetchRequest(sortDescriptors: [], predicate: NSPredicate(format: "household == %@", household))
     }
 
     var body: some View {
@@ -100,6 +114,7 @@ private struct MonthBudgetList: View {
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             }
+            IncomeSection(household: household, month: month, summary: summary)
             Section("Categories") {
                 ForEach(summary.categories) { row in
                     NavigationLink {
@@ -110,6 +125,7 @@ private struct MonthBudgetList: View {
                     }
                 }
             }
+            GoalsSection(household: household, goals: Array(goals))
             if Calendar.current.isDate(month, equalTo: .now, toGranularity: .month) {
                 UpcomingBillsSection(household: household)
             }
@@ -117,8 +133,10 @@ private struct MonthBudgetList: View {
     }
 
     private func makeSummary() -> MonthSummary {
+        _ = contributions.count
         var summary = BudgetStore.summary(month: month, household: household,
-                                          categories: Array(categories), expenses: Array(expenses))
+                                          categories: Array(categories), expenses: Array(expenses),
+                                          incomeCents: incomes.reduce(0) { $0 + $1.amountCents })
         let overall = overallRecord.first?.monthlyLimitCents ?? 0
         summary.overallLimitCents = overall > 0 ? overall : nil
         return summary

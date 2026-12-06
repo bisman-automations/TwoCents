@@ -4,7 +4,9 @@
 #
 # Run it on your Mac with your iPhone connected and unlocked:
 #
-#   TEAM_ID=ABCDE12345 scripts/setup-cloudkit-schema.sh
+#   scripts/setup-cloudkit-schema.sh
+#
+# (or TEAM_ID=ABCDE12345 scripts/setup-cloudkit-schema.sh to pick the team yourself)
 #
 # It builds a Debug copy of Two Cents, installs it on the iPhone, launches it in schema
 # setup mode (a throwaway store, so your real budget data isn't touched), and prints
@@ -13,7 +15,20 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-: "${TEAM_ID:?Set TEAM_ID to your Apple Developer Team ID, e.g. TEAM_ID=ABCDE12345 $0}"
+# TEAM_ID is optional: without it, the Team ID is read from the Apple Development
+# certificate in your keychain (the one Xcode uses to run apps on your iPhone).
+if [ -z "${TEAM_ID:-}" ] || [ "${TEAM_ID}" = "YOUR_TEAM_ID" ]; then
+  TEAM_ID=$(security find-certificate -c "Apple Development" -p 2>/dev/null \
+    | openssl x509 -noout -subject -nameopt multiline 2>/dev/null \
+    | awk -F' = ' '/organizationalUnitName/ {print $2; exit}' || true)
+  if [ -z "$TEAM_ID" ]; then
+    echo "Couldn't find your Team ID automatically."
+    echo "Find it at https://developer.apple.com/account (Membership details), then run:"
+    echo "  TEAM_ID=ABCDE12345 $0"
+    exit 1
+  fi
+  echo "▸ Using Team ID from your Apple Development certificate"
+fi
 BUNDLE_ID=$(grep -E '^\s+APP_BUNDLE_ID:' project.yml | head -1 | awk '{print $2}')
 CONTAINER_ID=$(grep -E '^\s+ICLOUD_CONTAINER_ID:' project.yml | head -1 | awk '{print $2}')
 BUILD_DIR="build/schema-setup"

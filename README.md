@@ -46,6 +46,20 @@ Set up a Shortcuts **Transaction** automation once, and every Apple Pay tap is l
 ### 📥 Import from Apple Card or your bank
 Export transactions from Wallet (Apple Card → Card Balance → Export Transactions → CSV), or download a CSV from your bank, and share it to Two Cents. A preview shows every purchase with a category already picked, skips payments and credits, flags anything that's already in your budget, and knows who made each purchase.
 
+With FinanceKit, Two Cents can also read Apple Card, Apple Cash and Savings purchases straight from Wallet, with no file to export (once Apple enables it for the app).
+
+### 🎯 Savings goals and income
+Save up for Christmas, a vacation or car repairs, a little each month, and watch the progress bar fill. Log paychecks to see how much income is still **left to assign** after your categories and goals.
+
+### ⛪️ Giving and tithing
+Mark a category as giving, and set its limit as a percentage of income, like a 10% tithe. Reports adds up the year's giving for tax time.
+
+### 📊 Reports
+A year at a glance: spending by month, totals by category with month-over-month change, and export to CSV or PDF.
+
+### 🧾 Receipts, splits and tags
+Snap a photo of the receipt, split one Target run between Groceries and Household, tag expenses like #vacation, and search or filter everything on the Activity tab.
+
 ### 🔁 Rollover and recurring bills
 Turn on rollover for a category and whatever's left carries into next month, which is good for car repairs or Christmas. Add recurring bills like the mortgage, internet or subscriptions, and they're added on their due day automatically, with a "Coming Up" list so there are no surprises.
 
@@ -56,7 +70,7 @@ Get a heads-up when your spouse logs something, when a category hits 80% or goes
 Check what's left and log an expense from your wrist. On the Mac, see the whole budget in one window, sort and search every expense, and drop a CSV on the window to import it.
 
 ### 📱 Widgets and quick logging
-See what's left this month on your Home Screen (small, medium and large) or Lock Screen (circular and rectangular). Tap "+" on the widget, or add the **Log Expense** control to Control Center or the Action button, to jump straight to Add Expense.
+See what's left this month on your Home Screen (small, medium and large), in StandBy, or on the Lock Screen. Add a **Category** widget for Groceries or Gas, or the **Quick Log** widget to log straight into a category. Tap "+" on a widget, or add the **Log Expense** control to Control Center or the Action button, to jump straight to Add Expense.
 
 ## Getting started
 

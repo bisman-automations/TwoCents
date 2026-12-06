@@ -6,6 +6,8 @@ import CoreData
 final class AppRouter: ObservableObject {
     static let shared = AppRouter()
     @Published var showAddExpense = false
+    /// Category to preselect when a widget opens Add Expense for one category.
+    var addCategoryID: UUID?
     private var observer: NSObjectProtocol?
 
     init() {
@@ -25,6 +27,8 @@ final class AppRouter: ObservableObject {
         if url.isFileURL {
             ImportCoordinator.shared.open(url)
         } else if url.scheme == "twocents", url.host == "add" {
+            addCategoryID = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "category" }?.value.flatMap(UUID.init(uuidString:))
             showAddExpense = true
         }
     }
@@ -109,17 +113,24 @@ struct MainTabView: View {
             Tab("People", systemImage: "person.2.fill") {
                 PeopleView(household: household)
             }
+            Tab("Reports", systemImage: "chart.bar.xaxis") {
+                NavigationStack { ReportsView(household: household) }
+            }
             Tab("Settings", systemImage: "gearshape.fill") {
                 SettingsView(household: household)
             }
         }
         .sheet(isPresented: $showingAdd) {
-            ExpenseEditorView(household: household)
+            ExpenseEditorView(household: household, initialCategoryID: router.addCategoryID)
+                .onDisappear { router.addCategoryID = nil }
         }
         .onChange(of: router.showAddExpense, initial: true) { _, show in
             if show { showingAdd = true; router.showAddExpense = false }
         }
-        .task { await BudgetNotifier.requestAuthorizationIfNeeded() }
+        .task {
+            await BudgetNotifier.requestAuthorizationIfNeeded()
+            await AppleCardImporter.checkInBackground()
+        }
     }
 }
 

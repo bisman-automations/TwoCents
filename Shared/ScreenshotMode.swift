@@ -68,6 +68,23 @@ enum ScreenshotMode {
             expense.createdAt = date
             expense.household = household
         }
+
+        // 1.2: a paycheck, a giving category and a couple of goals.
+        let income = BudgetStore.insert(Income.self, near: household, in: context)
+        income.id = UUID(); income.amountCents = 2_450_00; income.source = "Paycheck"
+        income.date = monthStart; income.createdAt = monthStart; income.spenderName = "Mike"; income.household = household
+        let giving = BudgetStore.insert(BudgetCategory.self, near: household, in: context)
+        giving.id = UUID(); giving.name = "Tithe"; giving.emoji = "⛪️"; giving.incomePercent = 5
+        giving.isGiving = true; giving.sortOrder = -1; giving.household = household
+        for (name, emoji, target, monthly, saved) in [("Christmas", "🎄", Int64(800_00), Int64(100_00), Int64(560_00)),
+                                                       ("Vacation", "🏖️", 2_500_00, 150_00, 900_00)] {
+            let goal = BudgetStore.insert(Goal.self, near: household, in: context)
+            goal.id = UUID(); goal.name = name; goal.emoji = emoji; goal.targetCents = target
+            goal.monthlyCents = monthly; goal.createdAt = monthStart; goal.household = household
+            let entry = BudgetStore.insert(GoalContribution.self, near: household, in: context)
+            entry.id = UUID(); entry.amountCents = saved; entry.date = monthStart; entry.spenderName = "Sarah"
+            entry.goal = goal; entry.household = household
+        }
         try? context.save()
     }
 }

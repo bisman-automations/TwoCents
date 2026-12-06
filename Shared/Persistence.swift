@@ -139,9 +139,15 @@ final class PersistenceController: @unchecked Sendable {
     /// The models are built in code, so each stage names its source and destination model
     /// explicitly; Core Data infers the (lightweight) mapping.
     static func stagedMigrationManager() -> NSStagedMigrationManager {
-        let v1 = NSManagedObjectModelReference(model: BudgetModel.v1, versionChecksum: BudgetModel.v1.versionChecksum)
-        let v2 = NSManagedObjectModelReference(model: BudgetModel.shared, versionChecksum: BudgetModel.shared.versionChecksum)
-        return NSStagedMigrationManager([NSCustomMigrationStage(migratingFrom: v1, to: v2)])
+        func reference(_ model: NSManagedObjectModel) -> NSManagedObjectModelReference {
+            NSManagedObjectModelReference(model: model, versionChecksum: model.versionChecksum)
+        }
+        let v1 = reference(BudgetModel.v1), v2 = reference(BudgetModel.v2), v3 = reference(BudgetModel.shared)
+        // Each stage only adds entities and attributes, so no custom handlers are needed.
+        return NSStagedMigrationManager([
+            NSCustomMigrationStage(migratingFrom: v1, to: v2),
+            NSCustomMigrationStage(migratingFrom: v2, to: v3),
+        ])
     }
 
     // MARK: - History merging

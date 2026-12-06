@@ -10,7 +10,7 @@ settings:
     APP_BUNDLE_ID: com.bismanautomations.twocents
     APP_GROUP_ID: group.com.bismanautomations.twocents
     ICLOUD_CONTAINER_ID: iCloud.com.bismanautomations.twocents
-    MARKETING_VERSION: "1.1.0"
+    MARKETING_VERSION: "1.2.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
@@ -71,6 +71,8 @@ targets:
     info:
       path: App/Info.plist
       properties:
+        NSFinancialDataUsageDescription: Two Cents reads your Apple Card purchases so you can add them to your budget without exporting a file. You review every purchase before it is added.
+        NSCameraUsageDescription: Take a photo of a receipt to keep with an expense.
         CFBundleDisplayName: Two Cents
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -258,6 +260,9 @@ targets:
       - App/Views/ImportView.swift
       - App/Views/MonthJumpGrid.swift
       - App/Views/SharedSettingsViews.swift
+      - App/Views/IncomeGoalsViews.swift
+      - App/Views/AboutView.swift
+      - App/Views/ReportsView.swift
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: Resources/MacAssets.xcassets

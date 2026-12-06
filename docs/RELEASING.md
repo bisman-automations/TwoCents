@@ -40,13 +40,32 @@ Do this again whenever the data model changes. A Debug build's **Settings → De
 
 ## Data model changes
 
-The Core Data model is defined in code in `Shared/Model.swift` and versioned (`BudgetModel.v1`, `BudgetModel.shared`). To change it:
+The Core Data model is defined in code in `Shared/Model.swift` and versioned (`BudgetModel.v1`, `BudgetModel.v2`, `BudgetModel.shared` = v3 for 1.2). To change it:
 
 1. Add a new version in `make(version:)`. Only *add* optional or defaulted attributes, entities and relationships; never rename or remove anything (CloudKit Production can't drop fields).
 2. Add a migration stage in `PersistenceController.stagedMigrationManager()`.
 3. Run `scripts/setup-cloudkit-schema.sh`, then deploy the CloudKit schema to Production **before** shipping the build.
 
 If a store ever fails to migrate, the app deletes the local copy and downloads everything from iCloud again.
+
+**1.2 adds model version 3** (Income, Goal, GoalContribution, and new category and expense fields, including the receipt image, which syncs as an asset). Before releasing 1.2, run the Debug build's **Initialize CloudKit Schema** (or `scripts/setup-cloudkit-schema.sh`) and deploy the schema to Production, the same as for 1.1.
+
+## Apple Card import (FinanceKit)
+
+The Apple Card import uses FinanceKit, which needs a managed entitlement from Apple:
+
+- Apple grants it only to **organization** developer accounts. The **Account Holder** requests it at <https://developer.apple.com/contact/request/financekit/>.
+- Without the entitlement, any FinanceKit call crashes the app. So the code in `App/AppleCardImport.swift` only compiles when the `FINANCEKIT` Swift flag is set. Release builds leave it out, and Settings shows no Apple Card section. CI sets the flag so the code keeps building.
+
+Once Apple approves the request for the app's bundle ID:
+
+1. In `project.yml`, add to the TwoCents target's `entitlements.properties`:
+   `com.apple.developer.financekit: [financial-data]`
+2. In the same target's `settings.base`, add:
+   `SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) FINANCEKIT`
+3. Run TestFlight. Settings → Apple Card appears on iPhones where Wallet has Apple Card, Apple Cash or Savings.
+
+`NSFinancialDataUsageDescription` is already in the Info.plist.
 
 ## Platforms
 

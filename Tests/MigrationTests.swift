@@ -58,5 +58,57 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(expenses.first?.amountCents, 42_18)
         XCTAssertNil(expenses.first?.externalID)
         XCTAssertEqual(try new.viewContext.count(for: RecurringBill.request()), 0)
+        XCTAssertEqual(categories.first?.incomePercent, 0)
+        XCTAssertNil(expenses.first?.tags)
+    }
+
+    /// A 1.1 store (with a recurring bill) opens with the 1.2 model.
+    func testOneDotOneStoreMigratesToCurrentModel() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("private.sqlite")
+
+        let old = NSPersistentContainer(name: "V2", managedObjectModel: BudgetModel.v2)
+        let oldDescription = NSPersistentStoreDescription(url: url)
+        oldDescription.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        old.persistentStoreDescriptions = [oldDescription]
+        var loadError: Error?
+        old.loadPersistentStores { _, error in loadError = error }
+        XCTAssertNil(loadError)
+        let context = old.viewContext
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: context)
+        household.setValue(UUID(), forKey: "id")
+        let category = NSEntityDescription.insertNewObject(forEntityName: "BudgetCategory", into: context)
+        category.setValue(UUID(), forKey: "id")
+        category.setValue(true, forKey: "rolloverEnabled")
+        category.setValue(household, forKey: "household")
+        let bill = NSEntityDescription.insertNewObject(forEntityName: "RecurringBill", into: context)
+        bill.setValue(UUID(), forKey: "id")
+        bill.setValue(Int64(1_500_00), forKey: "amountCents")
+        bill.setValue(household, forKey: "household")
+        try context.save()
+        for store in old.persistentStoreCoordinator.persistentStores {
+            try old.persistentStoreCoordinator.remove(store)
+        }
+
+        let new = NSPersistentContainer(name: "Current", managedObjectModel: BudgetModel.shared)
+        let newDescription = NSPersistentStoreDescription(url: url)
+        newDescription.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        newDescription.setOption(PersistenceController.stagedMigrationManager(),
+                                 forKey: NSPersistentStoreStagedMigrationManagerOptionKey)
+        new.persistentStoreDescriptions = [newDescription]
+        new.loadPersistentStores { _, error in loadError = error }
+        XCTAssertNil(loadError, "Migration failed: \(String(describing: loadError))")
+
+        XCTAssertEqual(try new.viewContext.fetch(BudgetCategory.request()).first?.rolloverEnabled, true)
+        XCTAssertEqual(try new.viewContext.fetch(RecurringBill.request()).first?.amountCents, 1_500_00)
+        XCTAssertEqual(try new.viewContext.count(for: Goal.request()), 0)
+        XCTAssertEqual(try new.viewContext.count(for: Income.request()), 0)
+    }
+
+    func testTagParsing() {
+        XCTAssertEqual(Expense.parseTags("#Christmas, gifts  gifts,#KIDS"), ["christmas", "gifts", "kids"])
+        XCTAssertNil(Expense.joinTags([" ", "#"]))
     }
 }
