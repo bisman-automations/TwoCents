@@ -184,6 +184,10 @@ private struct BubbleDetailView: View {
         var copy = payload
         copy.remainingCents = row.remainingCents
         copy.limitCents = row.limitCents
+        if let summary = model.summary {
+            copy.overallRemainingCents = summary.totalRemainingCents
+            copy.overallLimitCents = summary.totalLimitCents
+        }
         return copy
     }
 }
@@ -195,8 +199,8 @@ struct BubbleCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // Messages draws the app icon over the top-left corner, so the header stays on the right.
             HStack {
-                Text("Two Cents").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Text(Date.now.formatted(.dateTime.month(.wide))).font(.caption).foregroundStyle(.secondary)
             }
@@ -211,6 +215,20 @@ struct BubbleCard: View {
                 }
                 meter(remaining: payload.remainingCents, limit: payload.limitCents,
                       label: payload.categoryName)
+                if let overall = payload.overallRemainingCents, let overallLimit = payload.overallLimitCents,
+                   overallLimit > 0 {
+                    Divider().padding(.vertical, 2)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Whole budget").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Text(overall >= 0
+                             ? "\(Money.format(overall, showCents: false)) left"
+                             : "\(Money.format(-overall, showCents: false)) over")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(overall < 0 ? .red : .primary)
+                    }
+                    meter(remaining: overall, limit: overallLimit, label: "Budget")
+                }
             case .summary:
                 Text(Money.format(payload.remainingCents, showCents: false))
                     .font(.system(size: 36, weight: .bold, design: .rounded))
@@ -227,8 +245,18 @@ struct BubbleCard: View {
     private func meter(remaining: Int64, limit: Int64, label: String) -> some View {
         if limit > 0 {
             let spent = limit - remaining
-            ProgressView(value: min(max(Double(spent) / Double(limit), 0), 1))
-                .tint(remaining < 0 ? .red : .green)
+            let fraction = min(max(Double(spent) / Double(limit), 0), 1)
+            // Drawn by hand: ProgressView doesn't render into the bubble's image.
+            Capsule()
+                .fill(Color.secondary.opacity(0.2))
+                .frame(height: 6)
+                .overlay(alignment: .leading) {
+                    GeometryReader { proxy in
+                        Capsule()
+                            .fill(remaining < 0 ? Color.red : (fraction > 0.85 ? Color.orange : Color.green))
+                            .frame(width: max(proxy.size.width * fraction, fraction > 0 ? 6 : 0))
+                    }
+                }
             Text(remaining >= 0
                  ? "\(Money.format(remaining, showCents: false)) left of \(Money.format(limit, showCents: false))"
                  : "\(Money.format(-remaining, showCents: false)) over \(label.lowercased()) budget")

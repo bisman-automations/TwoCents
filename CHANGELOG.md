@@ -27,6 +27,7 @@ All notable changes to Two Cents are documented here.
 - **Apple Watch app**: see what's left this month and log an expense from your wrist.
 
 ### Changed
+- Expense messages also show what's left of the whole month's budget, not just the category, and the progress bars in message bubbles draw correctly.
 - The Budget and People tabs always show which month you're looking at.
 - Tap the month to jump straight to any month and year instead of stepping back one month at a time.
 
