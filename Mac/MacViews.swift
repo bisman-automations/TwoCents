@@ -94,13 +94,17 @@ private struct MacWelcome: View {
 // MARK: - Main window
 
 private enum MacSection: String, CaseIterable, Identifiable {
-    case budget = "Budget", activity = "Activity", people = "People", bills = "Recurring Bills", categories = "Categories"
+    case budget = "Budget", activity = "Activity", people = "People", income = "Income", goals = "Goals",
+         reports = "Reports", bills = "Recurring Bills", categories = "Categories"
     var id: String { rawValue }
     var icon: String {
         switch self {
         case .budget: "chart.pie.fill"
         case .activity: "list.bullet.rectangle"
         case .people: "person.2.fill"
+        case .income: "banknote"
+        case .goals: "target"
+        case .reports: "chart.bar.xaxis"
         case .bills: "repeat"
         case .categories: "square.grid.2x2"
         }
@@ -132,6 +136,9 @@ private struct MacMainView: View {
             case .budget: MacBudgetView(household: household, month: $month)
             case .activity: MacActivityView(household: household)
             case .people: MacPeopleView(household: household, month: $month)
+            case .income: NavigationStack { IncomeListView(household: household, month: month) }
+            case .goals: NavigationStack { MacGoalsView(household: household) }
+            case .reports: NavigationStack { ReportsView(household: household) }
             case .bills: MacBillsView(household: household)
             case .categories: MacCategoriesView(household: household)
             }
@@ -143,6 +150,25 @@ private struct MacMainView: View {
             }
         }
         .sheet(isPresented: $router.showAddExpense) { MacExpenseEditor(household: household, expense: nil) }
+    }
+}
+
+private struct MacGoalsView: View {
+    let household: Household
+    @FetchRequest private var goals: FetchedResults<Goal>
+    @FetchRequest private var contributions: FetchedResults<GoalContribution>
+
+    init(household: Household) {
+        self.household = household
+        _goals = FetchRequest(sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)],
+                              predicate: NSPredicate(format: "household == %@ AND isArchived == NO", household))
+        _contributions = FetchRequest(sortDescriptors: [], predicate: NSPredicate(format: "household == %@", household))
+    }
+
+    var body: some View {
+        let _ = contributions.count
+        List { GoalsSection(household: household, goals: Array(goals)) }
+            .navigationTitle("Goals")
     }
 }
 

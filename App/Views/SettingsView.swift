@@ -260,7 +260,10 @@ struct CategoryListView: View {
                                                           household, Household.overallBudgetMarker))
     }
 
-    private var categoryTotal: Int64 { categories.reduce(Int64(0)) { $0 + $1.monthlyLimitCents } }
+    private var categoryTotal: Int64 {
+        let income = BudgetStore.incomeTotal(in: household, month: .now)
+        return categories.reduce(Int64(0)) { $0 + $1.limit(income: income) }
+    }
 
     var body: some View {
         List {
@@ -294,12 +297,18 @@ struct CategoryListView: View {
                         HStack {
                             Text(category.displayEmoji)
                             Text(category.displayName).foregroundStyle(.primary)
+                            if category.isGiving {
+                                Image(systemName: "heart.fill").font(.caption).foregroundStyle(.pink)
+                                    .accessibilityLabel("Giving")
+                            }
                             if category.rolloverEnabled {
                                 Image(systemName: "arrow.uturn.forward").font(.caption).foregroundStyle(.secondary)
                                     .accessibilityLabel("Rolls over")
                             }
                             Spacer()
-                            Text(Money.format(category.monthlyLimitCents, showCents: false))
+                            Text(category.usesIncomePercent
+                                 ? "\(category.incomePercent.formatted())% of income"
+                                 : Money.format(category.monthlyLimitCents, showCents: false))
                                 .foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
@@ -362,6 +371,9 @@ struct CategoryEditorView: View {
     @State private var emoji = ""
     @State private var limit = ""
     @State private var rollover = false
+    @State private var usePercent = false
+    @State private var percent = ""
+    @State private var giving = false
 
     var body: some View {
         NavigationStack {
@@ -370,7 +382,30 @@ struct CategoryEditorView: View {
                     TextField("Emoji", text: $emoji)
                         .onChange(of: emoji) { _, value in if value.count > 1 { emoji = String(value.suffix(1)) } }
                     TextField("Name", text: $name)
-                    TextField("Monthly limit", text: $limit).keyboardType(.decimalPad)
+                }
+                Section {
+                    Picker("Limit", selection: $usePercent) {
+                        Text("Fixed amount").tag(false)
+                        Text("% of income").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    if usePercent {
+                        HStack {
+                            TextField("10", text: $percent).keyboardType(.decimalPad)
+                            Text("% of each month's income").foregroundStyle(.secondary)
+                        }
+                    } else {
+                        TextField("Monthly limit", text: $limit).keyboardType(.decimalPad)
+                    }
+                } footer: {
+                    if usePercent {
+                        Text("The limit follows the income you log each month. 10% is a traditional tithe.")
+                    }
+                }
+                Section {
+                    Toggle("Giving (tithe, charity)", isOn: $giving)
+                } footer: {
+                    Text("Spending here is added up for the year on the Reports tab, handy at tax time.")
                 }
                 Section {
                     Toggle("Roll over unspent money", isOn: $rollover)
@@ -392,6 +427,9 @@ struct CategoryEditorView: View {
                     emoji = category.emoji ?? ""
                     limit = Money.plain(category.monthlyLimitCents)
                     rollover = category.rolloverEnabled
+                    usePercent = category.usesIncomePercent
+                    percent = category.usesIncomePercent ? category.incomePercent.formatted() : ""
+                    giving = category.isGiving
                 }
             }
         }
@@ -399,15 +437,16 @@ struct CategoryEditorView: View {
 
     private func save() {
         let cents = Money.cents(from: limit) ?? 0
-        if let category {
-            category.name = name
-            category.emoji = emoji
-            category.monthlyLimitCents = cents
-            category.rolloverEnabled = rollover
-            try? BudgetStore.save()
-        } else if let created = try? BudgetStore.addCategory(name: name, emoji: emoji.isEmpty ? "💵" : emoji,
-                                                             limitCents: cents, to: household) {
-            created.rolloverEnabled = rollover
+        let pct = usePercent ? min(max(Double(percent.replacingOccurrences(of: ",", with: ".")) ?? 0, 0), 100) : 0
+        let target = category ?? (try? BudgetStore.addCategory(name: name, emoji: emoji.isEmpty ? "💵" : emoji,
+                                                               limitCents: cents, to: household))
+        if let target {
+            target.name = name
+            if !emoji.isEmpty { target.emoji = emoji }
+            target.monthlyLimitCents = cents
+            target.rolloverEnabled = rollover
+            target.incomePercent = pct
+            target.isGiving = giving
             try? BudgetStore.save()
         }
         BudgetShortcuts.updateAppShortcutParameters()

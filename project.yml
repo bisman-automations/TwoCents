@@ -258,6 +258,8 @@ targets:
       - App/Views/ImportView.swift
       - App/Views/MonthJumpGrid.swift
       - App/Views/SharedSettingsViews.swift
+      - App/Views/IncomeGoalsViews.swift
+      - App/Views/ReportsView.swift
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: Resources/MacAssets.xcassets

@@ -109,6 +109,9 @@ struct MainTabView: View {
             Tab("People", systemImage: "person.2.fill") {
                 PeopleView(household: household)
             }
+            Tab("Reports", systemImage: "chart.bar.xaxis") {
+                NavigationStack { ReportsView(household: household) }
+            }
             Tab("Settings", systemImage: "gearshape.fill") {
                 SettingsView(household: household)
             }

@@ -31,6 +31,17 @@ struct MonthSummary: Codable, Hashable, Sendable {
     /// Set when the household has an overall monthly budget above (or below) the
     /// category limits. nil means the budget is the sum of the categories.
     var overallLimitCents: Int64? = nil
+    /// Income logged this month (nil in snapshots written before 1.2).
+    var incomeCents: Int64? = nil
+    /// What the active savings goals set aside each month.
+    var goalMonthlyCents: Int64? = nil
+
+    /// Income not yet given a job: income minus category limits and goal amounts.
+    /// nil until some income is logged for the month.
+    var leftToAssignCents: Int64? {
+        guard let incomeCents, incomeCents > 0 else { return nil }
+        return incomeCents - categoryLimitCents - (goalMonthlyCents ?? 0)
+    }
 
     var categoryLimitCents: Int64 { categories.reduce(0) { $0 + $1.limitCents } }
     var totalCarryCents: Int64 { categories.reduce(0) { $0 + $1.carryCents } }
