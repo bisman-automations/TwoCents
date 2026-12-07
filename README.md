@@ -82,7 +82,7 @@ See what's left this month on your Home Screen (small, medium and large), in Sta
 
 ### Setting up Apple Pay logging
 
-1. Add the **[Log Wallet Transaction shortcut](https://www.icloud.com/shortcuts/372ac9e5216a4acda12c561618de986b)** (tap the link on your iPhone, then **Add Shortcut**).
+1. Add the **[Log Wallet Transaction shortcut](https://www.icloud.com/shortcuts/05c7b5dda1ca43bab69aba12426843d8)** (tap the link on your iPhone, then **Add Shortcut**).
 2. Open **Shortcuts → Automation → ＋ → Transaction**.
 3. Choose the cards to watch, keep **When I Tap**, and pick **Run Immediately**.
 4. Add the **Run Shortcut** action, choose **Log Wallet Transaction**, and set its input to **Shortcut Input**.

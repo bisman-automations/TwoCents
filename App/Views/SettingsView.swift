@@ -462,7 +462,7 @@ struct CategoryEditorView: View {
 struct AutomationGuideView: View {
     /// A shared shortcut with one action, Log Wallet Transaction, reading the transaction
     /// from Shortcut Input. Apple doesn't allow sharing automations themselves.
-    static let shortcutURL = URL(string: "https://www.icloud.com/shortcuts/372ac9e5216a4acda12c561618de986b")!
+    static let shortcutURL = URL(string: "https://www.icloud.com/shortcuts/05c7b5dda1ca43bab69aba12426843d8")!
 
     var body: some View {
         List {
