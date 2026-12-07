@@ -82,10 +82,14 @@ See what's left this month on your Home Screen (small, medium and large), in Sta
 
 ### Setting up Apple Pay logging
 
-1. Open **Shortcuts → Automation → ＋ → Transaction**.
-2. Choose the cards to watch, keep **When I Tap**, and pick **Run Immediately**.
-3. Add the **Log Wallet Transaction** action from Two Cents.
-4. Set **Amount**, **Merchant**, **Card or Pass** and **Name** from the Shortcut Input. The card shows as Paid With on the expense, and Name is used when a purchase has no merchant.
+1. Add the **[Log Wallet Transaction shortcut](https://www.icloud.com/shortcuts/372ac9e5216a4acda12c561618de986b)** (tap the link on your iPhone, then **Add Shortcut**).
+2. Open **Shortcuts → Automation → ＋ → Transaction**.
+3. Choose the cards to watch, keep **When I Tap**, and pick **Run Immediately**.
+4. Add the **Run Shortcut** action, choose **Log Wallet Transaction**, and set its input to **Shortcut Input**.
+
+Every Apple Pay tap is then logged with its amount, merchant and the card it was paid with. Apple doesn't allow sharing automations, only shortcuts, so step 2 is always done by hand.
+
+Prefer not to use the shared shortcut? In step 4, add Two Cents' **Log Wallet Transaction** action instead, and set **Amount**, **Merchant**, **Card or Pass** and **Name** from the Shortcut Input.
 
 The same steps are in the app under **Settings → Siri, Shortcuts & Apple Wallet**.
 
