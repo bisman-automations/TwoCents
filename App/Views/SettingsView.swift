@@ -470,7 +470,7 @@ struct AutomationGuideView: View {
                 step(1, "Open the Shortcuts app → Automation → New Automation → Transaction.")
                 step(2, "Choose the cards to watch, leave “When I Tap” selected, then pick Run Immediately.")
                 step(3, "Create a new shortcut and add the “Log Wallet Transaction” action from Two Cents.")
-                step(4, "Set Amount to the Shortcut Input's Amount, Merchant to Merchant, and Card to Card or Pass.")
+                step(4, "Set Amount to the Shortcut Input's Amount, Merchant to Merchant, Card or Pass to Card or Pass, and Name to Name.")
             } header: {
                 Text("Apple Wallet: automatic logging")
             } footer: {

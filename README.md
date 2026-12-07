@@ -85,7 +85,7 @@ See what's left this month on your Home Screen (small, medium and large), in Sta
 1. Open **Shortcuts → Automation → ＋ → Transaction**.
 2. Choose the cards to watch, keep **When I Tap**, and pick **Run Immediately**.
 3. Add the **Log Wallet Transaction** action from Two Cents.
-4. Set **Amount**, **Merchant** and **Card or Pass** from the Shortcut Input.
+4. Set **Amount**, **Merchant**, **Card or Pass** and **Name** from the Shortcut Input. The card shows as Paid With on the expense, and Name is used when a purchase has no merchant.
 
 The same steps are in the app under **Settings → Siri, Shortcuts & Apple Wallet**.
 
