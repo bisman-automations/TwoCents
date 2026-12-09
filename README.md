@@ -46,6 +46,8 @@ Set up a Shortcuts **Transaction** automation once, and every Apple Pay tap is l
 ### 📥 Import from Apple Card or your bank
 Export transactions from Wallet (Apple Card → Card Balance → Export Transactions → CSV), or download a CSV from your bank, and share it to Two Cents. A preview shows every purchase with a category already picked, skips payments and credits, flags anything that's already in your budget, and knows who made each purchase.
 
+Banks without a CSV export? Share or drop a **PDF statement** instead: Two Cents reads the transactions out of it on your device.
+
 With FinanceKit, Two Cents can also read Apple Card, Apple Cash and Savings purchases straight from Wallet, with no file to export (once Apple enables it for the app).
 
 ### 🎯 Savings goals and income

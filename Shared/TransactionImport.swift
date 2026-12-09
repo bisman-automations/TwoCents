@@ -75,19 +75,27 @@ enum MoneyInKind: String, CaseIterable, Sendable {
     static func looksLikeCardPayment(_ text: String) -> Bool {
         let t = text.lowercased()
         return ["card payment", "credit card", "crd pmt", "card pmt", "autopay", "applecard", "apple card",
-                "epayment", "e-payment", "payment to", "online pmt"].contains { t.contains($0) }
+                "epayment", "e-payment", "payment to", "online pmt", "cc payment", "citi card", "target card",
+                "cardmember", "comenity", "syf paymnt", "syf pymt", "pymt elan", "epay chase", "credit crd",
+                "discover pymt", "capital one pymt", "amex epayment", "card services"].contains { t.contains($0) }
     }
 
     /// A best guess from the transaction's type and description.
     static func guess(_ text: String, isCardAccount: Bool) -> MoneyInKind {
         let t = text.lowercased()
         func has(_ words: [String]) -> Bool { words.contains { t.contains($0) } }
-        if has(["payment", "autopay", "thank you"]) { return .cardPayment }
-        if has(["transfer", "xfer", "daily cash", "cash back", "cashback", "reward", "zelle to",
-                "venmo to"]) { return .skip }
-        if has(["refund", "return", "credit", "adjustment", "reversal", "dispute"]) { return .refund }
+        if has(["payment thank you", "autopay", "payment received", "online payment", "mobile payment"])
+            || (isCardAccount && t.contains("payment")) { return .cardPayment }
+        if BankDescription.isTransfer(text) { return .skip }
+        if has(["transfer", "daily cash", "cash back", "cashback", "reward", "zelle to", "venmo to"]) { return .skip }
+        // Money from people and side income, before "credit" below catches "ZELLE CREDIT".
+        if has(["zelle", "venmo", "cash app", "paypal transfer", "sponsors", "github spo"]) { return .income }
+        // Insurance claims and FSA/HSA reimbursements give money back for something you paid.
+        if has(["claim", "ins paymnt", "ins pymt", "insurance pay", "reimb", "fsa", "hsa"]) { return .refund }
+        if has(["refund", "return", "credit", "adjustment", "reversal", "dispute"])
+            && !has(["tax", "taxrfd"]) { return .refund }
         if has(["payroll", "direct dep", "dir dep", "salary", "paycheck", "deposit", "interest",
-                "dividend"]) { return .income }
+                "dividend", "taxrfd", "tax refund", "tax ref"]) { return .income }
         // Money onto a card is usually a return; into a bank account, usually income.
         return isCardAccount ? .refund : .income
     }
@@ -110,6 +118,13 @@ struct ImportedTransaction: Identifiable, Hashable, Sendable {
     /// Money out of a bank account that pays a credit card. Left unchecked by default:
     /// the purchases it pays for are already in the budget (or come in from the card's own export).
     var isCardPayment = false
+    /// Money moved between your own accounts or to investments. Left unchecked by default.
+    var isTransfer = false
+    /// Not posted yet; it may change or appear again when it posts. Left unchecked by default.
+    var isPending = false
+
+    /// Spending that shouldn't count by default.
+    var isNotSpending: Bool { isCardPayment || isTransfer || isPending }
 }
 
 struct ImportParseResult: Sendable {
@@ -121,6 +136,8 @@ struct ImportParseResult: Sendable {
 enum ImportError: LocalizedError {
     case empty
     case missingColumns([String])
+    case noTransactionsInPDF
+    case scannedPDF
 
     var errorDescription: String? {
         switch self {
@@ -128,20 +145,27 @@ enum ImportError: LocalizedError {
             "The file doesn't contain any transactions."
         case .missingColumns(let names):
             "Couldn't find a \(names.joined(separator: " or ")) column. Two Cents reads Apple Card exports and most bank CSV files with a date, a description or merchant, and an amount."
+        case .noTransactionsInPDF:
+            "Couldn't find any transactions in this PDF. Two Cents reads statements and transaction histories that list a date, a description and an amount for each transaction."
+        case .scannedPDF:
+            "This PDF is a scanned image, so its text can't be read. Download the statement from your bank's website as a PDF or CSV instead."
         }
     }
 }
 
 enum TransactionImporter {
     /// Header names (lowercased) that each field can appear under.
-    private static let dateColumns = ["transaction date", "date", "posted date", "posting date", "trans. date"]
+    private static let dateColumns = ["transaction date", "date", "posted date", "posting date", "trans. date",
+                                      "processed date", "post date", "effective date"]
     private static let merchantColumns = ["merchant", "payee", "name", "merchant name"]
     private static let detailColumns = ["description", "memo", "details", "transaction description"]
     private static let amountColumns = ["amount (usd)", "amount", "transaction amount"]
     private static let debitColumns = ["debit", "withdrawal", "withdrawals"]
     private static let creditColumns = ["credit", "deposit", "deposits"]
     private static let categoryColumns = ["category"]
-    private static let typeColumns = ["type", "transaction type"]
+    /// Apple Card's Type ("Purchase", "Payment"), or a bank's direction column ("Credit"/"Debit").
+    private static let typeColumns = ["type", "transaction type", "credit or debit", "debit or credit",
+                                      "credit/debit", "debit/credit", "dr/cr", "cr/dr"]
     private static let purchasedByColumns = ["purchased by", "card member", "cardholder", "card holder"]
     private static let cardColumns = ["card no.", "card number", "card", "card last 4", "last 4", "account",
                                       "account number", "account name", "account #"]
@@ -170,7 +194,9 @@ enum TransactionImporter {
         let cardIndex = column(cardColumns)
 
         let isAppleCard = names.contains("purchased by") && names.contains("clearing date")
-        let isCardAccount = isAppleCard || purchasedByIndex != nil || column(cardColumns) != nil
+        // Card-number columns mean a credit card export; "Account Name" alone could be a bank account.
+        let isCardAccount = isAppleCard || purchasedByIndex != nil
+            || column(["card no.", "card number", "card", "card last 4", "last 4"]) != nil
 
         func value(_ row: [String], _ index: Int?) -> String? {
             guard let index, index < row.count else { return nil }
@@ -205,9 +231,12 @@ enum TransactionImporter {
             let cents = abs(signedCents)
 
             let details = value(row, detailIndex) ?? ""
-            let merchant = value(row, merchantIndex) ?? cleanMerchant(details)
+            let merchant = value(row, merchantIndex) ?? BankDescription.merchant(details)
+            // A bank's "Credit"/"Debit" direction says which way the money went, not what it
+            // is, so it's left out of the guess (otherwise every paycheck reads as a credit).
+            let typeHint = type.flatMap { ["credit", "debit", "cr", "dr"].contains($0.lowercased()) ? nil : $0 }
             let moneyIn: MoneyInKind? = signedCents < 0
-                ? MoneyInKind.guess("\(type ?? "") \(merchant) \(details)", isCardAccount: isCardAccount)
+                ? MoneyInKind.guess("\(typeHint ?? "") \(merchant) \(details)", isCardAccount: isCardAccount)
                 : nil
             let id = (moneyIn == nil ? "csv:" : "csvin:") + digest("\(dateText)|\(merchant)|\(details)|\(cents)")
             transactions.append(ImportedTransaction(
@@ -217,7 +246,10 @@ enum TransactionImporter {
                 card: isAppleCard ? "Apple Card" : value(row, cardIndex).flatMap(cardLabel),
                 moneyIn: moneyIn,
                 isCardPayment: moneyIn == nil && !isCardAccount
-                    && MoneyInKind.looksLikeCardPayment("\(type ?? "") \(merchant) \(details)")))
+                    && MoneyInKind.looksLikeCardPayment("\(typeHint ?? "") \(merchant) \(details)"),
+                isTransfer: moneyIn == nil && !isCardAccount
+                    && BankDescription.isTransfer("\(typeHint ?? "") \(merchant) \(details)"),
+                isPending: BankDescription.isPending(details)))
         }
         if transactions.isEmpty && skipped == 0 { throw ImportError.empty }
         return ImportParseResult(transactions: transactions.sorted { $0.date > $1.date },
@@ -361,7 +393,7 @@ enum ImportMatcher {
                 ?? cardCategoryMatch(transaction.sourceCategory, in: household, categories: categories)
             let kind = transaction.moneyIn
             return ImportCandidate(transaction: transaction, status: status,
-                                   include: status == .new && (kind?.isImported ?? true) && !transaction.isCardPayment,
+                                   include: status == .new && (kind?.isImported ?? true) && !transaction.isNotSpending,
                                    categoryID: category?.id, spender: spender(for: transaction.purchasedBy),
                                    kind: kind)
         }

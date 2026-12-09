@@ -27,7 +27,7 @@ struct MacRootView: View {
             }
         }
         .fileImporter(isPresented: $router.showFileImporter,
-                      allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
+                      allowedContentTypes: [.commaSeparatedText, .pdf, .plainText, .text]) { result in
             if case .success(let url) = result { importer.open(url) }
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -127,7 +127,7 @@ private struct MacMainView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(household.displayName).font(.headline)
-                    Text("Drop a bank or Apple Card CSV anywhere to import it.")
+                    Text("Drop a bank or Apple Card CSV, or a PDF statement, anywhere to import it.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding()

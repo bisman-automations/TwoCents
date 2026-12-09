@@ -2,6 +2,19 @@
 
 All notable changes to Two Cents are documented here.
 
+## [1.4.0] - Unreleased
+
+### Added
+- **PDF statements**: import a bank's PDF statement or transaction history when it has no CSV export. Two Cents reads the PDF on your device, handles amounts marked with a minus sign, in parentheses, as CR/DR, or in separate Debit and Credit columns, and shows the usual import preview. Scanned (image-only) PDFs can't be read.
+- **Smarter bank imports**:
+  - transfers between your own accounts are left out on both sides;
+  - more card payments are recognized (Citi, Target, Synchrony, Elan, Comenity and others, plus "CC PAYMENT" transfers);
+  - insurance claims and FSA/HSA reimbursements come in as refunds;
+  - Zelle, Venmo and Cash App money in, and tax refunds, as income;
+  - pending transactions are marked and left unchecked;
+  - bank descriptions like "DBT CRD 1234 5678 GROCERY MART … C#0000" become "Grocery Mart".
+- Bank CSVs with a "Processed Date" column and a "Credit or Debit" column now import.
+
 ## [1.3.0] - Unreleased
 
 ### Added

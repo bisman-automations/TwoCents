@@ -22,8 +22,13 @@ final class ImportCoordinator: ObservableObject {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
             let data = try Data(contentsOf: url)
-            let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
-            let result = try TransactionImporter.parse(text)
+            let result: ImportParseResult
+            if url.pathExtension.lowercased() == "pdf" || data.starts(with: Array("%PDF".utf8)) {
+                result = try StatementPDF.parse(data)
+            } else {
+                let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                result = try TransactionImporter.parse(text)
+            }
             pending = Pending(result: result, fileName: url.lastPathComponent)
         } catch {
             errorMessage = error.localizedDescription
@@ -260,6 +265,10 @@ private struct ImportRow: View {
                     Text(candidate.spender)
                     if candidate.transaction.isCardPayment {
                         Text("· Card payment, not counted").foregroundStyle(.orange)
+                    } else if candidate.transaction.isTransfer {
+                        Text("· Transfer between accounts, not counted").foregroundStyle(.orange)
+                    } else if candidate.transaction.isPending {
+                        Text("· Pending, may change when it posts").foregroundStyle(.orange)
                     } else if candidate.status == .possibleDuplicate {
                         Text("· Possible duplicate").foregroundStyle(.orange)
                     } else if candidate.status == .alreadyImported {
@@ -293,7 +302,7 @@ private struct ImportRow: View {
     }
 }
 
-/// Settings row that picks a CSV file from Files.
+/// Settings row that picks a CSV file or PDF statement from Files.
 struct ImportTransactionsButton: View {
     @State private var picking = false
     @ObservedObject private var coordinator = ImportCoordinator.shared
@@ -305,7 +314,7 @@ struct ImportTransactionsButton: View {
             Label("Import Transactions", systemImage: "square.and.arrow.down")
         }
         .fileImporter(isPresented: $picking,
-                      allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
+                      allowedContentTypes: [.commaSeparatedText, .pdf, .plainText, .text]) { result in
             if case .success(let url) = result { coordinator.open(url) }
         }
     }
