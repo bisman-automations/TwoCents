@@ -20,6 +20,13 @@ final class Household: NSManagedObject, Identifiable {
     @NSManaged var incomes: NSSet?
     @NSManaged var goals: NSSet?
     @NSManaged var goalContributions: NSSet?
+    @NSManaged var paySchedules: NSSet?
+    @NSManaged var debts: NSSet?
+    /// Optional features this budget has turned on (comma-separated `BudgetFeature` raw values).
+    /// Stored on the budget so both spouses see the same features.
+    @NSManaged var enabledFeatures: String?
+    /// Rollover ignores everything before this date for every category ("start over").
+    @NSManaged var rolloverStartDate: Date?
 
     static func request() -> NSFetchRequest<Household> { NSFetchRequest(entityName: "Household") }
 
@@ -67,6 +74,8 @@ final class BudgetCategory: NSManagedObject, Identifiable {
     @NSManaged var incomePercent: Double
     /// Counts toward the yearly giving total (tithing, charity).
     @NSManaged var isGiving: Bool
+    /// Rollover ignores everything before this date for this category.
+    @NSManaged var rolloverStartDate: Date?
     @NSManaged var household: Household?
     @NSManaged var expenses: NSSet?
     @NSManaged var merchantRules: NSSet?
@@ -110,6 +119,10 @@ final class Expense: NSManagedObject, Identifiable {
     @NSManaged var paymentCard: String?
     /// Kept for the record but left out of every total (a reimbursed work expense, say).
     @NSManaged var excludeFromBudget: Bool
+    /// You expect to be paid back (FSA, HSA, insurance, work).
+    @NSManaged var isReimbursable: Bool
+    /// On a refund: the reimbursable expense it pays back.
+    @NSManaged var reimbursesExpenseID: UUID?
     @NSManaged var category: BudgetCategory?
     @NSManaged var household: Household?
 
@@ -161,12 +174,113 @@ final class RecurringBill: NSManagedObject, Identifiable {
     @NSManaged var isActive: Bool
     @NSManaged var spenderName: String?
     @NSManaged var createdAt: Date?
+    /// 1 = monthly, 3 = quarterly, 6 = twice a year, 12 = yearly.
+    @NSManaged var intervalMonths: Int16
+    /// For bills that aren't monthly: a month it's due (1–12). 0 = every month.
+    @NSManaged var anchorMonth: Int16
+    /// "bill" (default) or "insurance".
+    @NSManaged var kind: String?
+    @NSManaged var notes: String?
+    @NSManaged var renewalDate: Date?
     @NSManaged var household: Household?
     @NSManaged var category: BudgetCategory?
 
     static func request() -> NSFetchRequest<RecurringBill> { NSFetchRequest(entityName: "RecurringBill") }
 
     var displayName: String { name?.isEmpty == false ? name! : (merchant ?? "Bill") }
+
+    var interval: Int { max(Int(intervalMonths), 1) }
+    var isInsurance: Bool { kind == "insurance" }
+
+    /// What to set aside each month so a bill that isn't monthly is covered when it's due.
+    var monthlySetAsideCents: Int64 { amountCents / Int64(interval) }
+
+    /// Whether the bill is due in the given month.
+    func isDue(in month: Date, calendar: Calendar = .current) -> Bool {
+        guard interval > 1 else { return true }
+        let m = calendar.component(.month, from: month)
+        let anchor = anchorMonth > 0 ? Int(anchorMonth) : calendar.component(.month, from: createdAt ?? month)
+        return ((m - anchor) % interval + interval) % interval == 0
+    }
+}
+
+/// How a person is paid, so the plan can expect each paycheck.
+@objc(PaySchedule)
+final class PaySchedule: NSManagedObject, Identifiable {
+    enum Frequency: String, CaseIterable, Identifiable {
+        case weekly, biweekly, semimonthly, monthly
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .weekly: "Every week"
+            case .biweekly: "Every 2 weeks"
+            case .semimonthly: "Twice a month (1st & 15th)"
+            case .monthly: "Once a month"
+            }
+        }
+    }
+
+    @NSManaged var id: UUID?
+    @NSManaged var personName: String?
+    @NSManaged var label: String?
+    @NSManaged var frequency: String?
+    /// A payday: for weekly and every-2-weeks schedules, the others are counted from it.
+    @NSManaged var anchorDate: Date?
+    @NSManaged var amountCents: Int64
+    @NSManaged var isActive: Bool
+    @NSManaged var createdAt: Date?
+    @NSManaged var household: Household?
+
+    static func request() -> NSFetchRequest<PaySchedule> { NSFetchRequest(entityName: "PaySchedule") }
+
+    var schedule: Frequency { Frequency(rawValue: frequency ?? "") ?? .biweekly }
+    var displayName: String { label?.isEmpty == false ? label! : "\(personName ?? "Paycheck")'s paycheck" }
+
+    /// Paydays in the month containing `month`.
+    func paydays(in month: Date, calendar: Calendar = .current) -> [Date] {
+        guard let interval = calendar.dateInterval(of: .month, for: month) else { return [] }
+        let anchor = anchorDate ?? createdAt ?? interval.start
+        switch schedule {
+        case .monthly:
+            let day = min(calendar.component(.day, from: anchor), calendar.range(of: .day, in: .month, for: month)?.count ?? 28)
+            return [calendar.date(bySetting: .day, value: day, of: interval.start)].compactMap { $0 }
+        case .semimonthly:
+            let last = calendar.range(of: .day, in: .month, for: month)?.count ?? 28
+            return [1, 15].compactMap { calendar.date(bySetting: .day, value: min($0, last), of: interval.start) }
+        case .weekly, .biweekly:
+            let step = schedule == .weekly ? 7 : 14
+            let start = calendar.startOfDay(for: anchor)
+            let days = calendar.dateComponents([.day], from: start, to: interval.start).day ?? 0
+            // First payday on or after the start of the month.
+            let offset = ((days % step) + step) % step
+            var date = calendar.date(byAdding: .day, value: offset == 0 ? days : days + (step - offset), to: start) ?? start
+            var result: [Date] = []
+            while date < interval.end {
+                if date >= interval.start { result.append(date) }
+                date = calendar.date(byAdding: .day, value: step, to: date) ?? interval.end
+            }
+            return result
+        }
+    }
+}
+
+/// A loan or card balance to pay off.
+@objc(Debt)
+final class Debt: NSManagedObject, Identifiable {
+    @NSManaged var id: UUID?
+    @NSManaged var name: String?
+    @NSManaged var balanceCents: Int64
+    @NSManaged var aprPercent: Double
+    @NSManaged var paymentCents: Int64
+    @NSManaged var extraCents: Int64
+    @NSManaged var balanceAsOf: Date?
+    @NSManaged var isActive: Bool
+    @NSManaged var createdAt: Date?
+    @NSManaged var household: Household?
+
+    static func request() -> NSFetchRequest<Debt> { NSFetchRequest(entityName: "Debt") }
+
+    var displayName: String { name?.isEmpty == false ? name! : "Debt" }
 }
 
 /// Money coming in: a paycheck, a side job, a refund.
@@ -199,6 +313,9 @@ final class Goal: NSManagedObject, Identifiable {
     @NSManaged var targetDate: Date?
     @NSManaged var isArchived: Bool
     @NSManaged var createdAt: Date?
+    /// "emergency" for a fund sized as a number of months of expenses; nil for a regular goal.
+    @NSManaged var kind: String?
+    @NSManaged var monthsOfExpenses: Int16
     @NSManaged var household: Household?
     @NSManaged var contributions: NSSet?
 
@@ -228,6 +345,8 @@ final class GoalContribution: NSManagedObject, Identifiable {
     @NSManaged var date: Date?
     @NSManaged var spenderName: String?
     @NSManaged var note: String?
+    /// "yyyy-MM" when this moved a month's leftover money into the goal.
+    @NSManaged var sweepMonth: String?
     @NSManaged var goal: Goal?
     @NSManaged var household: Household?
 
@@ -266,7 +385,7 @@ enum BudgetModel {
     /// The current model. One instance per process: loading a second copy that maps to
     /// the same classes makes Core Data warn that several entities claim the class.
     static let shared: NSManagedObjectModel = locked(make(version: currentVersion))
-    static let currentVersion = 4
+    static let currentVersion = 5
 
     /// The 1.0 model, kept so stores created by 1.0 can be migrated. It isn't mapped to
     /// the model classes, so it doesn't clash with `shared`.
@@ -275,6 +394,8 @@ enum BudgetModel {
     static let v2: NSManagedObjectModel = locked(make(version: 2))
     /// The 1.2 model.
     static let v3: NSManagedObjectModel = locked(make(version: 3))
+    /// The 1.3 model.
+    static let v4: NSManagedObjectModel = locked(make(version: 4))
 
     /// A model becomes immutable once a coordinator uses it. Staged migration reads each
     /// model's version checksum, which Core Data refuses to compute for an editable model.
@@ -289,6 +410,10 @@ enum BudgetModel {
     /// - 3 (app 1.2): Income, Goal, GoalContribution; BudgetCategory.incomePercent/isGiving;
     ///   Expense.tags/receiptImage/splitGroupID
     /// - 4 (app 1.3): Expense.paymentCard/excludeFromBudget, Income.externalID
+    /// - 5 (app 1.4): PaySchedule, Debt; Household.enabledFeatures/rolloverStartDate;
+    ///   BudgetCategory.rolloverStartDate; Expense.isReimbursable/reimbursesExpenseID;
+    ///   RecurringBill.intervalMonths/anchorMonth/kind/notes/renewalDate;
+    ///   Goal.kind/monthsOfExpenses; GoalContribution.sweepMonth
     ///
     /// Every change must stay CloudKit-compatible (optional or defaulted attributes,
     /// optional relationships with inverses) and lightweight-migratable (add, don't
@@ -414,6 +539,15 @@ enum BudgetModel {
                 attribute("createdAt", .dateAttributeType),
                 bHousehold, bCategory,
             ]
+            if version >= 5 {
+                bill.properties.append(contentsOf: [
+                    attribute("intervalMonths", .integer16AttributeType, default: 1),
+                    attribute("anchorMonth", .integer16AttributeType, default: 0),
+                    attribute("kind", .stringAttributeType),
+                    attribute("notes", .stringAttributeType),
+                    attribute("renewalDate", .dateAttributeType),
+                ])
+            }
             entities.append(bill)
         }
 
@@ -480,6 +614,13 @@ enum BudgetModel {
             if version >= 4 {
                 income.properties.append(attribute("externalID", .stringAttributeType))
             }
+            if version >= 5 {
+                goal.properties.append(contentsOf: [
+                    attribute("kind", .stringAttributeType),
+                    attribute("monthsOfExpenses", .integer16AttributeType, default: 0),
+                ])
+                contribution.properties.append(attribute("sweepMonth", .stringAttributeType))
+            }
         }
 
         if version >= 4 {
@@ -487,6 +628,53 @@ enum BudgetModel {
                 attribute("paymentCard", .stringAttributeType),
                 attribute("excludeFromBudget", .booleanAttributeType, default: false),
             ])
+        }
+
+        if version >= 5 {
+            householdProps.append(contentsOf: [
+                attribute("enabledFeatures", .stringAttributeType),
+                attribute("rolloverStartDate", .dateAttributeType),
+            ])
+            categoryProps.append(attribute("rolloverStartDate", .dateAttributeType))
+            expenseProps.append(contentsOf: [
+                attribute("isReimbursable", .booleanAttributeType, default: false),
+                attribute("reimbursesExpenseID", .UUIDAttributeType),
+            ])
+
+            let pay = entity("PaySchedule")
+            let hPay = relationship("paySchedules", to: pay, toMany: true, deleteRule: .cascadeDeleteRule)
+            let pHousehold = relationship("household", to: household, toMany: false)
+            link(hPay, pHousehold)
+            pay.properties = [
+                attribute("id", .UUIDAttributeType),
+                attribute("personName", .stringAttributeType),
+                attribute("label", .stringAttributeType),
+                attribute("frequency", .stringAttributeType),
+                attribute("anchorDate", .dateAttributeType),
+                attribute("amountCents", .integer64AttributeType, default: 0),
+                attribute("isActive", .booleanAttributeType, default: true),
+                attribute("createdAt", .dateAttributeType),
+                pHousehold,
+            ]
+
+            let debt = entity("Debt")
+            let hDebts = relationship("debts", to: debt, toMany: true, deleteRule: .cascadeDeleteRule)
+            let dHousehold = relationship("household", to: household, toMany: false)
+            link(hDebts, dHousehold)
+            debt.properties = [
+                attribute("id", .UUIDAttributeType),
+                attribute("name", .stringAttributeType),
+                attribute("balanceCents", .integer64AttributeType, default: 0),
+                attribute("aprPercent", .doubleAttributeType, default: 0.0),
+                attribute("paymentCents", .integer64AttributeType, default: 0),
+                attribute("extraCents", .integer64AttributeType, default: 0),
+                attribute("balanceAsOf", .dateAttributeType),
+                attribute("isActive", .booleanAttributeType, default: true),
+                attribute("createdAt", .dateAttributeType),
+                dHousehold,
+            ]
+            householdProps.append(contentsOf: [hPay, hDebts])
+            entities.append(contentsOf: [pay, debt])
         }
 
         household.properties = householdProps

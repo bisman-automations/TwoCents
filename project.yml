@@ -265,6 +265,7 @@ targets:
       - App/Views/AboutView.swift
       - App/Views/ReportsView.swift
       - App/Views/AdaptiveLayout.swift
+      - App/Views/FeatureViews.swift
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: Resources/MacAssets.xcassets

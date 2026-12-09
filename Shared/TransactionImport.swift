@@ -468,6 +468,7 @@ enum ImportMatcher {
             if let purchasedBy = t.purchasedBy { rememberSpender(candidate.spender, for: purchasedBy) }
         }
         try BudgetStore.save()
+        ImportHistory.record(chosen.filter { $0.kind?.isImported ?? true }.map(\.transaction.id))
         return chosen.filter { $0.kind?.isImported ?? true }.count
     }
 }

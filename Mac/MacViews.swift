@@ -96,8 +96,22 @@ private struct MacWelcome: View {
 
 private enum MacSection: String, CaseIterable, Identifiable {
     case budget = "Budget", activity = "Activity", people = "People", income = "Income", goals = "Goals",
-         reports = "Reports", bills = "Recurring Bills", categories = "Categories"
+         reports = "Reports", bills = "Recurring Bills", categories = "Categories",
+         plan = "Monthly Plan", paychecks = "Paychecks", averages = "Averages", giving = "Giving",
+         reimbursements = "Reimbursements", debts = "Debts"
     var id: String { rawValue }
+    /// Optional sections show only when their feature is on (Settings → Features).
+    var feature: BudgetFeature? {
+        switch self {
+        case .plan: .plan
+        case .paychecks: .paySchedule
+        case .averages: .averages
+        case .giving: .givingRecipients
+        case .reimbursements: .reimbursements
+        case .debts: .debts
+        default: nil
+        }
+    }
     var icon: String {
         switch self {
         case .budget: "chart.pie.fill"
@@ -108,6 +122,7 @@ private enum MacSection: String, CaseIterable, Identifiable {
         case .reports: "chart.bar.xaxis"
         case .bills: "repeat"
         case .categories: "square.grid.2x2"
+        default: feature?.systemImage ?? "circle"
         }
     }
 }
@@ -120,7 +135,7 @@ private struct MacMainView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(MacSection.allCases, selection: $section) { item in
+            List(MacSection.allCases.filter { $0.feature.map(household.isEnabled) ?? true }, selection: $section) { item in
                 Label(item.rawValue, systemImage: item.icon).tag(item)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
@@ -142,6 +157,12 @@ private struct MacMainView: View {
             case .reports: NavigationStack { ReportsView(household: household) }
             case .bills: MacBillsView(household: household)
             case .categories: MacCategoriesView(household: household)
+            case .plan: NavigationStack { PlanView(household: household, month: month) }
+            case .paychecks: NavigationStack { PaySchedulesView(household: household) }
+            case .averages: NavigationStack { AveragesView(household: household) }
+            case .giving: NavigationStack { GivingView(household: household) }
+            case .reimbursements: NavigationStack { ReimbursementsView(household: household) }
+            case .debts: NavigationStack { DebtsView(household: household) }
             }
         }
         .toolbar {

@@ -61,7 +61,7 @@ enum RecurringBills {
 
     /// Bills not yet added this month, soonest first.
     static func upcoming(in household: Household, month: Date = .now) -> [RecurringBill] {
-        bills(in: household).filter { $0.isActive && !isPosted($0, month: month) }
+        bills(in: household).filter { $0.isActive && $0.isDue(in: month) && !isPosted($0, month: month) }
     }
 
     /// Adds every bill that's due by now this month and hasn't been added yet.
@@ -71,7 +71,7 @@ enum RecurringBills {
         guard let household = BudgetStore.currentHousehold(),
               PersistenceController.shared.isOwner(of: household) else { return [] }
         var posted: [RecurringBill] = []
-        for bill in bills(in: household) where bill.isActive {
+        for bill in bills(in: household) where bill.isActive && bill.isDue(in: now) {
             let due = dueDate(for: bill, in: now)
             guard due <= now, !isPosted(bill, month: now) else { continue }
             _ = try? BudgetStore.addExpense(

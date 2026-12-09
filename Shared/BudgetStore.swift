@@ -323,7 +323,12 @@ enum BudgetStore {
         guard category.rolloverEnabled else { return 0 }
         let calendar = Calendar.current
         let monthStart = monthInterval(for: month).start
-        guard let earliestAllowed = calendar.date(byAdding: .month, value: -12, to: monthStart) else { return 0 }
+        guard var earliestAllowed = calendar.date(byAdding: .month, value: -12, to: monthStart) else { return 0 }
+        // "Start rollover over" (Settings → Reset): ignore months before the restart.
+        if let restart = [category.rolloverStartDate, category.household?.rolloverStartDate].compactMap({ $0 }).max() {
+            earliestAllowed = max(earliestAllowed, monthInterval(for: restart).start)
+            guard earliestAllowed < monthStart else { return 0 }
+        }
 
         let request = Expense.request()
         request.predicate = NSPredicate(format: "category == %@ AND excludeFromBudget == NO AND date >= %@ AND date < %@",

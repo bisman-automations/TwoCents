@@ -65,6 +65,9 @@ Snap a photo of the receipt, split one Target run between Groceries and Househol
 ### 🔁 Rollover and recurring bills
 Turn on rollover for a category and whatever's left carries into next month, which is good for car repairs or Christmas. Add recurring bills like the mortgage, internet or subscriptions, and they're added on their due day automatically, with a "Coming Up" list so there are no surprises.
 
+### 🧰 Optional planning tools
+Turn on only what you want in **Settings → Features**: a monthly plan (budgeted vs. actual), paycheck schedules with third-paycheck months, an emergency-fund goal sized to your expenses, moving last month's leftover into savings, 3- and 6-month averages with suggested limits, giving by recipient with a year-end statement, reimbursements (FSA, HSA, insurance), yearly bills and insurance policies, and debt payoff dates. Already budget in a spreadsheet? Export it as CSV and Two Cents sets up your categories, bills and paychecks from it. **Settings → Reset** starts rollover over, undoes the last import, and more.
+
 ### 🔔 Notifications
 Get a heads-up when your spouse logs something, when a category hits 80% or goes over, and when the month wraps up.
 

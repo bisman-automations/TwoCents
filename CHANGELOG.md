@@ -14,6 +14,19 @@ All notable changes to Two Cents are documented here.
   - pending transactions are marked and left unchecked;
   - bank descriptions like "DBT CRD 1234 5678 GROCERY MART … C#0000" become "Grocery Mart".
 - Bank CSVs with a "Processed Date" column and a "Credit or Debit" column now import.
+- **Optional features** (Settings → Features). All are off until you turn them on, and they're on for the whole budget, so you both see them:
+  - **Monthly Plan**: budgeted vs. actual for the month: each expected paycheck and what came in, each bill and whether it's paid, spending limits, goals and set-asides, and the planned and actual leftover.
+  - **Paycheck Schedule**: each of your pay schedules (weekly, every 2 weeks, twice a month or monthly), so the plan expects every paycheck and flags third-paycheck months.
+  - **Emergency Fund Goal**: a goal sized as 3 to 12 months of your expenses that follows your budget as it changes.
+  - **Leftover to Savings**: at the start of a month, move last month's leftover into a goal with one tap.
+  - **Averages and Suggested Limits**: 3- and 6-month spending averages next to each limit, with a one-tap suggested limit when one is well off.
+  - **Giving by Recipient**: totals for each church or charity and a year-end giving statement (CSV) for taxes.
+  - **Reimbursements**: mark an expense you'll be paid back for (FSA, HSA, insurance, work) and match the money when it comes back.
+  - **Yearly Bills and Insurance**: bills due every 3, 6 or 12 months, added only in the months they're due, with what to set aside each month; insurance policies with a renewal date and notes.
+  - **Debt Payoff**: loans and card balances with a payoff date and interest, and how much sooner an extra payment gets you there.
+- **Set up from a spreadsheet**: export your budget from Numbers, Excel or Google Sheets as CSV and turn its lines into categories, bills and paychecks after a review.
+- **Reset** (Settings → Reset): start rollover over for every category, or for one in its editor, so nothing carries over from earlier months; undo the last import; forget learned store categories; forget import card and cardholder names. Each asks first.
+- On the Mac, turned-on features appear in the sidebar, and Settings has Features and Reset tabs.
 
 ## [1.3.0] - Unreleased
 

@@ -146,6 +146,92 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(migrated?.excludeFromBudget, false)
     }
 
+    /// A 1.3 store opens with the 1.4 model: bills stay monthly, features start off.
+    func testOneDotThreeStoreMigratesToCurrentModel() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("private.sqlite")
+
+        let old = NSPersistentContainer(name: "V4", managedObjectModel: BudgetModel.v4)
+        let oldDescription = NSPersistentStoreDescription(url: url)
+        oldDescription.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        old.persistentStoreDescriptions = [oldDescription]
+        var loadError: Error?
+        old.loadPersistentStores { _, error in loadError = error }
+        XCTAssertNil(loadError)
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: old.viewContext)
+        household.setValue(UUID(), forKey: "id")
+        let bill = NSEntityDescription.insertNewObject(forEntityName: "RecurringBill", into: old.viewContext)
+        bill.setValue(UUID(), forKey: "id")
+        bill.setValue("Internet", forKey: "name")
+        bill.setValue(Int64(8_000), forKey: "amountCents")
+        bill.setValue(household, forKey: "household")
+        let expense = NSEntityDescription.insertNewObject(forEntityName: "Expense", into: old.viewContext)
+        expense.setValue(UUID(), forKey: "id")
+        expense.setValue("Visa ••1234", forKey: "paymentCard")
+        expense.setValue(household, forKey: "household")
+        try old.viewContext.save()
+        for store in old.persistentStoreCoordinator.persistentStores {
+            try old.persistentStoreCoordinator.remove(store)
+        }
+
+        let new = NSPersistentContainer(name: "Current", managedObjectModel: BudgetModel.shared)
+        let newDescription = NSPersistentStoreDescription(url: url)
+        newDescription.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        newDescription.setOption(PersistenceController.stagedMigrationManager(),
+                                 forKey: NSPersistentStoreStagedMigrationManagerOptionKey)
+        new.persistentStoreDescriptions = [newDescription]
+        new.loadPersistentStores { _, error in loadError = error }
+        XCTAssertNil(loadError, "Migration failed: \(String(describing: loadError))")
+        let migratedBill = try new.viewContext.fetch(RecurringBill.request()).first
+        XCTAssertEqual(migratedBill?.interval, 1)
+        XCTAssertEqual(migratedBill?.isDue(in: .now), true)
+        let migratedExpense = try new.viewContext.fetch(Expense.request()).first
+        XCTAssertEqual(migratedExpense?.paymentCard, "Visa ••1234")
+        XCTAssertEqual(migratedExpense?.isReimbursable, false)
+        let migratedHousehold = try new.viewContext.fetch(Household.request()).first
+        XCTAssertEqual(migratedHousehold?.features.isEmpty, true)
+        XCTAssertNil(migratedHousehold?.rolloverStartDate)
+    }
+
+    func testDebtPayoffProjection() throws {
+        // $1,200 at 0% with $100 a month: 12 months, no interest.
+        let flat = try XCTUnwrap(DebtPayoff.project(balanceCents: 120_000, aprPercent: 0, paymentCents: 10_000))
+        XCTAssertEqual(flat.months, 12)
+        XCTAssertEqual(flat.interestCents, 0)
+        // Interest makes it longer; a payment below the interest never pays off.
+        let withInterest = try XCTUnwrap(DebtPayoff.project(balanceCents: 120_000, aprPercent: 12, paymentCents: 10_000))
+        XCTAssertEqual(withInterest.months, 13)
+        XCTAssertGreaterThan(withInterest.interestCents, 0)
+        XCTAssertNil(DebtPayoff.project(balanceCents: 1_000_000, aprPercent: 24, paymentCents: 10_000))
+    }
+
+    func testBiweeklyPaydaysFindThirdPaycheckMonths() throws {
+        let container = NSPersistentContainer(name: "Pay", managedObjectModel: BudgetModel.shared)
+        let description = NSPersistentStoreDescription()
+        description.type = NSInMemoryStoreType
+        container.persistentStoreDescriptions = [description]
+        container.loadPersistentStores { _, _ in }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let schedule = PaySchedule(context: container.viewContext)
+        schedule.frequency = PaySchedule.Frequency.biweekly.rawValue
+        schedule.anchorDate = calendar.date(from: DateComponents(year: 2026, month: 1, day: 2))
+        let january = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 1, day: 10)))
+        let february = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 2, day: 10)))
+        XCTAssertEqual(schedule.paydays(in: january, calendar: calendar).map { calendar.component(.day, from: $0) }, [2, 16, 30])
+        XCTAssertEqual(schedule.paydays(in: february, calendar: calendar).map { calendar.component(.day, from: $0) }, [13, 27])
+        // A yearly bill is due only in its month.
+        let bill = RecurringBill(context: container.viewContext)
+        bill.intervalMonths = 12
+        bill.anchorMonth = 2
+        bill.amountCents = 120_000
+        XCTAssertFalse(bill.isDue(in: january, calendar: calendar))
+        XCTAssertTrue(bill.isDue(in: february, calendar: calendar))
+        XCTAssertEqual(bill.monthlySetAsideCents, 10_000)
+    }
+
     func testCardLabelsKeepOnlyLastFourDigits() {
         XCTAssertEqual(TransactionImporter.cardLabel("4111 1111 1111 1234"), "••1234")
         XCTAssertEqual(TransactionImporter.cardLabel("1234"), "••1234")

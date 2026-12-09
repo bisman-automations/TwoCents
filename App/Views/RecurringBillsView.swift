@@ -14,7 +14,9 @@ struct RecurringBillsView: View {
                               predicate: NSPredicate(format: "household == %@", household))
     }
 
-    private var monthlyTotal: Int64 { bills.filter(\.isActive).reduce(0) { $0 + $1.amountCents } }
+    /// Bills that aren't monthly count as what's set aside for them each month.
+    private var monthlyTotal: Int64 { bills.filter(\.isActive).reduce(0) { $0 + $1.monthlySetAsideCents } }
+    private var hasNonMonthly: Bool { bills.contains { $0.isActive && $0.interval > 1 } }
 
     var body: some View {
         List {
@@ -37,7 +39,7 @@ struct RecurringBillsView: View {
                         try? BudgetStore.save()
                     }
                 } footer: {
-                    Text("\(Money.format(monthlyTotal)) a month. Bills are added on their due day by the budget owner's iPhone, so they're never added twice.")
+                    Text("\(Money.format(monthlyTotal)) a month\(hasNonMonthly ? ", with yearly and quarterly bills spread across the months" : ""). Bills are added on their due day by the budget owner's iPhone, so they're never added twice.")
                 }
             }
         }
@@ -59,14 +61,29 @@ private struct BillRow: View {
             Text(bill.category?.displayEmoji ?? "🧾").font(.title2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(bill.displayName).font(.body.weight(.medium))
-                Text("Day \(bill.dayOfMonth) of each month\(bill.isActive ? "" : " · Paused")")
+                Text(schedule + (bill.isActive ? "" : " · Paused"))
                     .font(.caption).foregroundStyle(.secondary)
+                if bill.interval > 1 {
+                    Text("Set aside \(Money.format(bill.monthlySetAsideCents)) a month"
+                         + (bill.renewalDate.map { " · renews \($0.formatted(.dateTime.month(.abbreviated).day().year()))" } ?? ""))
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
             }
             Spacer()
             Text(Money.format(bill.amountCents)).monospacedDigit()
         }
         .opacity(bill.isActive ? 1 : 0.5)
         .contentShape(Rectangle())
+    }
+
+    private var schedule: String {
+        let prefix = bill.isInsurance ? "Insurance · " : ""
+        guard bill.interval > 1 else { return prefix + "Day \(bill.dayOfMonth) of each month" }
+        let months = (0..<(12 / bill.interval)).map { i -> String in
+            let m = ((Int(bill.anchorMonth == 0 ? 1 : bill.anchorMonth) - 1 + i * bill.interval) % 12)
+            return Calendar.current.shortMonthSymbols[m]
+        }
+        return prefix + "Day \(bill.dayOfMonth) of " + months.joined(separator: ", ")
     }
 }
 
@@ -81,8 +98,15 @@ struct RecurringBillEditor: View {
     @State private var categoryID: UUID?
     @State private var spender = ""
     @State private var isActive = true
+    @State private var interval = 1
+    @State private var anchorMonth = Calendar.current.component(.month, from: .now)
+    @State private var isInsurance = false
+    @State private var hasRenewal = false
+    @State private var renewal = Date.now
+    @State private var notes = ""
 
     private var cents: Int64? { Money.cents(from: amount) }
+    private var showsSchedule: Bool { household.isEnabled(.nonMonthlyBills) || interval > 1 || isInsurance }
 
     var body: some View {
         NavigationStack {
@@ -92,6 +116,33 @@ struct RecurringBillEditor: View {
                     TextField("Amount", text: $amount).keyboardType(.decimalPad)
                     Picker("Due on day", selection: $day) {
                         ForEach(1...31, id: \.self) { Text("\($0)").tag($0) }
+                    }
+                }
+                if showsSchedule {
+                    Section {
+                        Picker("Every", selection: $interval) {
+                            Text("Month").tag(1)
+                            Text("3 months").tag(3)
+                            Text("6 months").tag(6)
+                            Text("Year").tag(12)
+                        }
+                        if interval > 1 {
+                            Picker(interval == 12 ? "Due in" : "Next due in", selection: $anchorMonth) {
+                                ForEach(1...12, id: \.self) { Text(Calendar.current.monthSymbols[$0 - 1]).tag($0) }
+                            }
+                        }
+                        Toggle("Insurance policy", isOn: $isInsurance)
+                        if isInsurance {
+                            Toggle("Renewal date", isOn: $hasRenewal)
+                            if hasRenewal { DatePicker("Renews", selection: $renewal, displayedComponents: .date) }
+                            TextField("Notes (policy number, agent…)", text: $notes, axis: .vertical)
+                        }
+                    } header: {
+                        Text("Schedule")
+                    } footer: {
+                        if interval > 1, let cents {
+                            Text("Set aside \(Money.format(cents / Int64(interval))) a month so it's covered when it's due. It's added to the budget only in the months it's due.")
+                        }
                     }
                 }
                 Section("Category") {
@@ -127,6 +178,20 @@ struct RecurringBillEditor: View {
         categoryID = bill.category?.id
         spender = bill.spenderName ?? ""
         isActive = bill.isActive
+        interval = bill.interval
+        if bill.anchorMonth > 0 { anchorMonth = Int(bill.anchorMonth) }
+        isInsurance = bill.isInsurance
+        hasRenewal = bill.renewalDate != nil
+        renewal = bill.renewalDate ?? renewal
+        notes = bill.notes ?? ""
+    }
+
+    private func applySchedule(to bill: RecurringBill) {
+        bill.intervalMonths = Int16(interval)
+        bill.anchorMonth = interval > 1 ? Int16(anchorMonth) : 0
+        bill.kind = isInsurance ? "insurance" : nil
+        bill.renewalDate = isInsurance && hasRenewal ? renewal : nil
+        bill.notes = isInsurance ? notes.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty : nil
     }
 
     private func save() {
@@ -135,10 +200,12 @@ struct RecurringBillEditor: View {
         if let bill {
             RecurringBills.update(bill, name: name, merchant: merchant, amountCents: cents, dayOfMonth: day,
                                   category: category, spender: spender, isActive: isActive)
+            applySchedule(to: bill)
             try? BudgetStore.save()
-        } else {
-            _ = try? RecurringBills.add(name: name, merchant: merchant, amountCents: cents, dayOfMonth: day,
-                                        category: category, spender: spender, to: household)
+        } else if let added = try? RecurringBills.add(name: name, merchant: merchant, amountCents: cents, dayOfMonth: day,
+                                                     category: category, spender: spender, to: household) {
+            applySchedule(to: added)
+            try? BudgetStore.save()
         }
         RecurringBills.postDue()
         dismiss()
@@ -163,7 +230,7 @@ struct UpcomingBillsSection: View {
 
     var body: some View {
         let posted = Set(expenses.compactMap(\.externalID))
-        let upcoming = bills.filter { !posted.contains(RecurringBills.externalID(for: $0, month: .now)) }
+        let upcoming = bills.filter { $0.isDue(in: .now) && !posted.contains(RecurringBills.externalID(for: $0, month: .now)) }
         if !upcoming.isEmpty {
             Section {
                 ForEach(upcoming) { bill in

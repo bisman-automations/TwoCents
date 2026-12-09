@@ -21,6 +21,7 @@ struct ExpenseEditorView: View {
     @State private var card = ""
     @State private var isRefund = false
     @State private var leaveOut = false
+    @State private var reimbursable = false
     @State private var knownCards: [String] = []
     @FocusState private var amountFocused: Bool
 
@@ -74,6 +75,13 @@ struct ExpenseEditorView: View {
                     Toggle("Leave out of budget", isOn: $leaveOut)
                 } footer: {
                     Text("It stays in Activity but doesn't count toward any totals. Good for a work expense you'll be reimbursed for.")
+                }
+                if household.isEnabled(.reimbursements) && !isRefund {
+                    Section {
+                        Toggle("I'll be paid back", isOn: $reimbursable)
+                    } footer: {
+                        Text("For FSA, HSA, insurance or work expenses. It counts in the budget until the money comes back; match it in Settings → Reimbursements.")
+                    }
                 }
                 Section("Tags") {
                     TagEditor(tags: $tags, suggestions: knownTags)
@@ -155,6 +163,7 @@ struct ExpenseEditorView: View {
         receipt = expense.receiptImage
         card = expense.paymentCard ?? ""
         leaveOut = expense.excludeFromBudget
+        reimbursable = expense.isReimbursable
         userPickedCategory = true
     }
 
@@ -166,6 +175,7 @@ struct ExpenseEditorView: View {
                 expense.receiptImage = receipt
                 expense.paymentCard = card.trimmingCharacters(in: .whitespaces).nilIfEmpty
                 expense.excludeFromBudget = leaveOut
+                expense.isReimbursable = reimbursable && !isRefund
                 try BudgetStore.update(expense, amountCents: cents, category: category,
                                        merchant: merchant, note: note, date: date,
                                        tags: tags.joined(separator: ","))
@@ -173,9 +183,10 @@ struct ExpenseEditorView: View {
                 let added = try BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
                                                        note: note, date: date, source: .app, household: household,
                                                        tags: tags.joined(separator: ","), receipt: receipt, card: card,
-                                                       save: !leaveOut)
-                if leaveOut {
-                    added.excludeFromBudget = true
+                                                       save: !leaveOut && !reimbursable)
+                if leaveOut || reimbursable {
+                    added.excludeFromBudget = leaveOut
+                    added.isReimbursable = reimbursable && !isRefund
                     try BudgetStore.save()
                 }
             }
