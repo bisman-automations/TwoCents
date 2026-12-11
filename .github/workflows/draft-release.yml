@@ -1,0 +1,81 @@
+name: Draft Release
+
+# Creates (or refreshes) the draft GitHub release for the version in project.yml, so
+# shipping is just reviewing the draft and clicking Publish. Publishing pushes the
+# vX.Y.Z tag, which starts the TestFlight workflow.
+#
+# The notes are only that version's CHANGELOG.md section plus a Full Changelog link:
+# no generated commit list. Runs when CHANGELOG.md or project.yml changes on main, or
+# by hand from the Actions tab. A version that's already published is left alone.
+on:
+  push:
+    branches: [main]
+    paths: ['CHANGELOG.md', 'project.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: draft-release
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read version and notes
+        id: notes
+        run: |
+          VERSION=$(grep -E '^\s+MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
+          [ -n "$VERSION" ] || { echo "::error::MARKETING_VERSION not found in project.yml"; exit 1; }
+          TAG="v$VERSION"
+
+          # The CHANGELOG section for this version, without its heading.
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { f = 1; next }
+            /^## \[/ { f = 0 }
+            f
+          ' CHANGELOG.md | sed -e '/./,$!d' > section.md
+          printf '%s\n' "$(cat section.md)" > notes.md   # drops trailing blank lines
+          [ -s notes.md ] || { echo "::error::No '## [$VERSION]' section in CHANGELOG.md"; exit 1; }
+
+          # Compare against the newest published release, or list commits for the first one.
+          PREV=$(gh api "repos/$REPO/releases?per_page=100" \
+            --jq "[.[] | select(.draft | not) | select(.tag_name != \"$TAG\")][0].tag_name // empty")
+          if [ -n "$PREV" ]; then
+            LINK="https://github.com/$REPO/compare/$PREV...$TAG"
+          else
+            LINK="https://github.com/$REPO/commits/$TAG"
+          fi
+          printf '\n**Full Changelog**: %s\n' "$LINK" >> notes.md
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          cat notes.md
+
+      - name: Create or update the draft
+        env:
+          VERSION: ${{ steps.notes.outputs.version }}
+          TAG: ${{ steps.notes.outputs.tag }}
+        run: |
+          RELEASES=$(gh api "repos/$REPO/releases?per_page=100")
+          if echo "$RELEASES" | jq -e --arg t "$TAG" 'any(.[]; .tag_name == $t and (.draft | not))' >/dev/null; then
+            echo "$TAG is already published; leaving it alone."
+            exit 0
+          fi
+          ID=$(echo "$RELEASES" | jq -r --arg t "$TAG" '[.[] | select(.tag_name == $t and .draft)][0].id // empty')
+          if [ -n "$ID" ]; then
+            gh api -X PATCH "repos/$REPO/releases/$ID" -F body=@notes.md -f name="Two Cents $VERSION" -f target_commitish=main >/dev/null
+            echo "Updated the draft for $TAG."
+          else
+            gh api "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish=main \
+              -f name="Two Cents $VERSION" -F body=@notes.md -F draft=true >/dev/null
+            echo "Created a draft for $TAG."
+          fi
