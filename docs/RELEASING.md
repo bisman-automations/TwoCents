@@ -76,9 +76,9 @@ Once Apple approves the request for the app's bundle ID:
 
 ## Shipping a version
 
-1. Update `MARKETING_VERSION` in `project.yml` and add a section to `CHANGELOG.md`.
-2. Create a GitHub release with the tag `vX.Y.Z` and the CHANGELOG section as its notes. Save it as a draft first, if you like.
-3. **Publish the release.** Publishing creates the tag, and the **TestFlight** workflow builds and uploads. The build number is the workflow run number.
+1. On the release branch, update `MARKETING_VERSION` in `project.yml` and add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`.
+2. **Merge the release branch to main.** The **Draft Release** workflow reads the version from `project.yml` and creates a draft release tagged `vX.Y.Z` (targeting main) named "Two Cents X.Y.Z". Its notes are only that version's CHANGELOG section plus a **Full Changelog** link that compares against the newest published release. It refreshes the draft whenever `CHANGELOG.md` or `project.yml` changes on main, and you can run it by hand from **Actions → Draft Release → Run workflow**. A version that's already published is left alone. Release branches (`release/1.x`) don't get a draft until they're merged to main.
+3. **Review the draft and publish it.** Publishing creates the tag, and the **TestFlight** workflow builds and uploads. The build number is the workflow run number.
 4. After Apple finishes processing, the build shows up in TestFlight. Test it, including sharing between two Apple Accounts.
 5. Go to **Actions → App Store Release → Run workflow** and enter the version, plus the build number if you don't want the latest one. Tick **auto_release** to go live as soon as Apple approves it.
 
