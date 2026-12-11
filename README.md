@@ -7,7 +7,7 @@
 <p align="center"><b>A shared budget for two, right inside Messages.</b></p>
 
 <p align="center">
-  <a href="https://github.com/bisman-automations/TwoCents/actions/workflows/ci.yml"><img src="https://github.com/bisman-automations/TwoCents/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/BisMan-Catholic/TwoCents/actions/workflows/ci.yml"><img src="https://github.com/BisMan-Catholic/TwoCents/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/iOS-27%2B-blue" alt="iOS 27+">
   <img src="https://img.shields.io/badge/price-free-brightgreen" alt="Free">
   <img src="https://img.shields.io/badge/data%20collected-none-brightgreen" alt="Data Not Collected">
@@ -118,7 +118,7 @@ Two Cents doesn't collect anything. Your budget lives on your devices and in you
 
 ## Support
 
-Found a bug or have an idea? [Open an issue](https://github.com/bisman-automations/TwoCents/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/BisMan-Catholic/TwoCents/issues).
 
 ---
 

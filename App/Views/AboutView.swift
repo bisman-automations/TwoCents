@@ -4,7 +4,7 @@ import SwiftUI
 /// iPhone, iPad and Mac apps.
 struct AboutView: View {
     private static let appStoreID = "6843227311"
-    private static let repo = "https://github.com/bisman-automations/TwoCents"
+    private static let repo = "https://github.com/BisMan-Catholic/TwoCents"
 
     @State private var account = "Checking…"
 
