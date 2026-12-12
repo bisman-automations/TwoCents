@@ -2,6 +2,33 @@
 
 All notable changes to Two Cents are documented here.
 
+## [1.4.0] - Unreleased
+
+### Added
+- **PDF statements**: import a bank's PDF statement or transaction history when it has no CSV export. Two Cents reads the PDF on your device, handles amounts marked with a minus sign, in parentheses, as CR/DR, or in separate Debit and Credit columns, and shows the usual import preview. Scanned (image-only) PDFs can't be read.
+- **Smarter bank imports**:
+  - transfers between your own accounts are left out on both sides;
+  - more card payments are recognized (Citi, Target, Synchrony, Elan, Comenity and others, plus "CC PAYMENT" transfers);
+  - insurance claims and FSA/HSA reimbursements come in as refunds;
+  - Zelle, Venmo and Cash App money in, and tax refunds, as income;
+  - pending transactions are marked and left unchecked;
+  - bank descriptions like "DBT CRD 1234 5678 GROCERY MART … C#0000" become "Grocery Mart".
+- Bank CSVs with a "Processed Date" column and a "Credit or Debit" column now import.
+- **Optional features** (Settings → Features). All are off until you turn them on, and they're on for the whole budget, so you both see them:
+  - **Monthly Plan**: budgeted vs. actual for the month: each expected paycheck and what came in, each bill and whether it's paid, spending limits, goals and set-asides, and the planned and actual leftover.
+  - **Paycheck Schedule**: each of your pay schedules (weekly, every 2 weeks, twice a month or monthly), so the plan expects every paycheck and flags third-paycheck months.
+  - **Emergency Fund Goal**: a goal sized as 3 to 12 months of your expenses that follows your budget as it changes.
+  - **Leftover to Savings**: at the start of a month, move last month's leftover into a goal with one tap.
+  - **Averages and Suggested Limits**: 3- and 6-month spending averages next to each limit, with a one-tap suggested limit when one is well off.
+  - **Giving by Recipient**: totals for each church or charity and a year-end giving statement (CSV) for taxes.
+  - **Reimbursements**: mark an expense you'll be paid back for (FSA, HSA, insurance, work) and match the money when it comes back.
+  - **Yearly Bills and Insurance**: bills due every 3, 6 or 12 months, added only in the months they're due, with what to set aside each month; insurance policies with a renewal date and notes.
+  - **Debt Payoff**: loans and card balances with a payoff date and interest, and how much sooner an extra payment gets you there.
+- **Merchant names** (Settings → Merchants): when a store shows up under more than one name (a new card processor, or a statement that cuts the name short), combine them into one merchant with the name you choose. Combined merchants are one line in Activity search, Reports, Giving by Recipient and the year-end giving statement, and share one category. Touch and hold a recipient in Giving to rename or combine it. Imports suggest a match when a new name looks like a merchant you already have. Names also come in cleaner: card processor codes like "GIV*", "SQ *" and "TST*" are dropped. The original names stay on each expense, so duplicates are still caught. Merchant names sync between you through iCloud, which adds a field to the iCloud schema.
+- **Set up from a spreadsheet**: export your budget from Numbers, Excel or Google Sheets as CSV and turn its lines into categories, bills and paychecks after a review.
+- **Reset** (Settings → Reset): start rollover over for every category, or for one in its editor, so nothing carries over from earlier months; undo the last import; forget learned store categories; forget merchant names; forget import card and cardholder names. Each asks first.
+- On the Mac, turned-on features appear in the sidebar, and Settings has Merchants, Features and Reset tabs.
+
 ## [1.3.0] - Unreleased
 
 ### Added
@@ -60,6 +87,7 @@ First release.
 - Activity feed with editing and deletion, and an editor for categories and limits
 - App icon and iMessage icon: linked wedding rings beneath a crucifix, in Marian blue and gold
 
+[1.4.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.4.0
 [1.3.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.3.0
 [1.2.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.2.0
 [1.1.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.1.0

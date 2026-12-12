@@ -33,9 +33,17 @@ struct SettingsView: View {
 
                 Section("Planning") {
                     NavigationLink("Categories & Limits") { CategoryListView(household: household) }
+                    NavigationLink("Merchants") { MerchantsView(household: household) }
                     NavigationLink("Recurring Bills") { RecurringBillsView(household: household) }
                     NavigationLink("Budgets") { BudgetsListView() }
+                    NavigationLink { FeaturesSettingsView(household: household) } label: {
+                        LabeledContent("Features", value: household.features.isEmpty ? "Off" : "\(household.features.count) on")
+                    }
+                    NavigationLink("Set Up from a Spreadsheet") { SpreadsheetSetupView(household: household) }
+                    NavigationLink("Reset") { ResetView(household: household) }
                 }
+
+                FeatureLinksSection(household: household)
 
                 Section("iCloud") {
                     NavigationLink { SyncStatusView() } label: {
@@ -48,7 +56,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Import")
                 } footer: {
-                    Text("In Wallet, open Apple Card → Card Balance → Export Transactions, choose CSV, then share it to Two Cents. Most bank CSV exports work too.")
+                    Text("In Wallet, open Apple Card → Card Balance → Export Transactions, choose CSV, then share it to Two Cents. Most bank CSV exports work too, and so do PDF statements and transaction histories from banks without a CSV export.")
                 }
 
                 AppleCardImportSection()
@@ -379,6 +387,7 @@ struct CategoryEditorView: View {
     @State private var usePercent = false
     @State private var percent = ""
     @State private var giving = false
+    @State private var confirmingRestart = false
 
     var body: some View {
         NavigationStack {
@@ -416,6 +425,25 @@ struct CategoryEditorView: View {
                     Toggle("Roll over unspent money", isOn: $rollover)
                 } footer: {
                     Text("What's left at the end of the month is added to next month's limit, and overspending comes out of it. Good for things you save up for, like car repairs or Christmas.")
+                }
+                if let category, category.rolloverEnabled {
+                    Section {
+                        Button("Start Rollover Over") { confirmingRestart = true }
+                    } footer: {
+                        if let start = category.rolloverStartDate {
+                            Text("Rollover counts from \(start.formatted(.dateTime.month(.wide).year())).")
+                        } else {
+                            Text("Carries nothing over from before this month. Past expenses stay as they are.")
+                        }
+                    }
+                    .confirmationDialog("Start rollover over for \(category.displayName)?", isPresented: $confirmingRestart,
+                                        titleVisibility: .visible) {
+                        Button("Start Over This Month", role: .destructive) {
+                            try? ResetTools.restartRollover(in: household, category: category)
+                        }
+                    } message: {
+                        Text("This month starts with no money carried over from earlier months.")
+                    }
                 }
             }
             .navigationTitle(category == nil ? "New Category" : "Edit Category")

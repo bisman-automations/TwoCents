@@ -22,8 +22,13 @@ final class ImportCoordinator: ObservableObject {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
             let data = try Data(contentsOf: url)
-            let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
-            let result = try TransactionImporter.parse(text)
+            let result: ImportParseResult
+            if url.pathExtension.lowercased() == "pdf" || data.starts(with: Array("%PDF".utf8)) {
+                result = try StatementPDF.parse(data)
+            } else {
+                let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                result = try TransactionImporter.parse(text)
+            }
             pending = Pending(result: result, fileName: url.lastPathComponent)
         } catch {
             errorMessage = error.localizedDescription
@@ -120,7 +125,7 @@ struct ImportPreviewView: View {
                 Section("Spending") {
                     ForEach($candidates) { $candidate in
                         if !candidate.isMoneyIn {
-                            ImportRow(candidate: $candidate, categories: categories)
+                            ImportRow(candidate: $candidate, categories: categories, household: household)
                         }
                     }
                 }
@@ -233,6 +238,7 @@ private struct MoneyInRow: View {
 private struct ImportRow: View {
     @Binding var candidate: ImportCandidate
     let categories: [BudgetCategory]
+    let household: Household
 
     private var category: BudgetCategory? { categories.first { $0.id == candidate.categoryID } }
 
@@ -250,9 +256,13 @@ private struct ImportRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(candidate.transaction.merchant).font(.body.weight(.medium)).lineLimit(1)
+                    Text(candidate.linkToMerchant ?? candidate.merchantName.nilIfEmpty ?? candidate.transaction.merchant)
+                        .font(.body.weight(.medium)).lineLimit(1)
                     Spacer()
                     Text(Money.format(candidate.transaction.amountCents)).monospacedDigit()
+                }
+                if let suggested = candidate.suggestedMerchant {
+                    merchantSuggestion(suggested)
                 }
                 HStack(spacing: 6) {
                     Text(candidate.transaction.date.formatted(.dateTime.month(.abbreviated).day()))
@@ -260,6 +270,10 @@ private struct ImportRow: View {
                     Text(candidate.spender)
                     if candidate.transaction.isCardPayment {
                         Text("· Card payment, not counted").foregroundStyle(.orange)
+                    } else if candidate.transaction.isTransfer {
+                        Text("· Transfer between accounts, not counted").foregroundStyle(.orange)
+                    } else if candidate.transaction.isPending {
+                        Text("· Pending, may change when it posts").foregroundStyle(.orange)
                     } else if candidate.status == .possibleDuplicate {
                         Text("· Possible duplicate").foregroundStyle(.orange)
                     } else if candidate.status == .alreadyImported {
@@ -291,9 +305,40 @@ private struct ImportRow: View {
         .padding(.vertical, 2)
         .opacity(candidate.include ? 1 : 0.6)
     }
+
+    /// "Same as Saint Gianna's Maternity Home?" with a button to link it.
+    @ViewBuilder
+    private func merchantSuggestion(_ suggested: String) -> some View {
+        if candidate.linkToMerchant == suggested {
+            HStack(spacing: 4) {
+                Image(systemName: "link")
+                Text("Shown as \(suggested) · was \(candidate.transaction.merchant)").lineLimit(1)
+                Button("Undo") { candidate.linkToMerchant = nil }
+                    .buttonStyle(.borderless)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 6) {
+                Text("Same as \(suggested)?").lineLimit(1)
+                Button("Combine") {
+                    candidate.linkToMerchant = suggested
+                    // A merchant shares one category: use the one it already has.
+                    if let raw = MerchantNames.merchants(in: household).first(where: { $0.name == suggested })?.rawNames.first,
+                       let category = BudgetStore.suggestedCategory(forMerchant: raw, in: household) {
+                        candidate.categoryID = category.id
+                    }
+                }
+                .buttonStyle(.borderless)
+                .font(.caption.weight(.semibold))
+            }
+            .font(.caption)
+            .foregroundStyle(.blue)
+        }
+    }
 }
 
-/// Settings row that picks a CSV file from Files.
+/// Settings row that picks a CSV file or PDF statement from Files.
 struct ImportTransactionsButton: View {
     @State private var picking = false
     @ObservedObject private var coordinator = ImportCoordinator.shared
@@ -305,7 +350,7 @@ struct ImportTransactionsButton: View {
             Label("Import Transactions", systemImage: "square.and.arrow.down")
         }
         .fileImporter(isPresented: $picking,
-                      allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
+                      allowedContentTypes: [.commaSeparatedText, .pdf, .plainText, .text]) { result in
             if case .success(let url) = result { coordinator.open(url) }
         }
     }

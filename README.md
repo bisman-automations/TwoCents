@@ -47,6 +47,8 @@ Set up a Shortcuts **Transaction** automation once, and every Apple Pay tap is l
 ### 📥 Import from Apple Card or your bank
 Export transactions from Wallet (Apple Card → Card Balance → Export Transactions → CSV), or download a CSV from your bank, and share it to Two Cents. A preview shows every purchase with a category already picked, skips payments and credits, flags anything that's already in your budget, and knows who made each purchase.
 
+Banks without a CSV export? Share or drop a **PDF statement** instead: Two Cents reads the transactions out of it on your device.
+
 With FinanceKit, Two Cents can also read Apple Card, Apple Cash and Savings purchases straight from Wallet, with no file to export (once Apple enables it for the app).
 
 ### 🎯 Savings goals and income
@@ -63,6 +65,9 @@ Snap a photo of the receipt, split one Target run between Groceries and Househol
 
 ### 🔁 Rollover and recurring bills
 Turn on rollover for a category and whatever's left carries into next month, which is good for car repairs or Christmas. Add recurring bills like the mortgage, internet or subscriptions, and they're added on their due day automatically, with a "Coming Up" list so there are no surprises.
+
+### 🧰 Optional planning tools
+Turn on only what you want in **Settings → Features**: a monthly plan (budgeted vs. actual), paycheck schedules with third-paycheck months, an emergency-fund goal sized to your expenses, moving last month's leftover into savings, 3- and 6-month averages with suggested limits, giving by recipient with a year-end statement, reimbursements (FSA, HSA, insurance), yearly bills and insurance policies, and debt payoff dates. Already budget in a spreadsheet? Export it as CSV and Two Cents sets up your categories, bills and paychecks from it. **Settings → Reset** starts rollover over, undoes the last import, and more.
 
 ### 🔔 Notifications
 Get a heads-up when your spouse logs something, when a category hits 80% or goes over, and when the month wraps up.

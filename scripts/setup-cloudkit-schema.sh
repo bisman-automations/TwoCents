@@ -2,15 +2,18 @@
 # Creates the full CloudKit schema in the Development environment, including the
 # system cloudkit.share type, then opens the CloudKit Console to deploy it to Production.
 #
-# Run it on your Mac with your iPhone connected and unlocked:
+# Run it on your Mac (no iPhone needed):
 #
 #   scripts/setup-cloudkit-schema.sh
 #
 # (or TEAM_ID=ABCDE12345 scripts/setup-cloudkit-schema.sh to pick the team yourself)
 #
-# It builds a Debug copy of Two Cents, installs it on the iPhone, launches it in schema
-# setup mode (a throwaway store, so your real budget data isn't touched), and prints
-# the result. Afterwards, reinstall Two Cents from TestFlight.
+# It builds a Debug copy of the Mac app and runs it in schema setup mode (a throwaway
+# store, so your real budget data isn't touched), then prints the result. The Mac app
+# uses the same iCloud container as the iPhone app, so this creates the whole schema.
+#
+# To use a connected iPhone instead (the old way), run it with --iphone. That replaces
+# the TestFlight copy on the iPhone; reinstall it from TestFlight afterwards.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -34,6 +37,46 @@ CONTAINER_ID=$(grep -E '^\s+ICLOUD_CONTAINER_ID:' project.yml | head -1 | awk '{
 BUILD_DIR="build/schema-setup"
 
 command -v xcodegen >/dev/null || { echo "Installing XcodeGen…"; brew install xcodegen; }
+
+finish() {
+  local log="$1" where="$2"
+  if grep -q "TWOCENTS_SCHEMA_OK" "$log"; then
+    echo
+    echo "✅ Development schema is complete, including cloudkit.share."
+    echo
+    echo "Next, in the CloudKit Console (opening now): Development → Deploy Schema Changes… → Deploy."
+    [ -n "$where" ] && echo "Then reinstall Two Cents from TestFlight on $where (this replaced it with a Debug copy)."
+    open "https://icloud.developer.apple.com/dashboard/database/teams/$TEAM_ID/containers/$CONTAINER_ID/environments/DEVELOPMENT/types"
+  else
+    echo
+    echo "❌ Schema setup didn't finish. Full output:"
+    cat "$log"
+    exit 1
+  fi
+}
+
+if [ "${1:-}" != "--iphone" ]; then
+  echo "▸ Generating the Xcode project…"
+  xcodegen generate --quiet
+  echo "▸ Building a Debug copy of the Mac app (CloudKit Development environment)…"
+  xcodebuild build \
+    -project TwoCents.xcodeproj \
+    -scheme TwoCentsMac \
+    -configuration Debug \
+    -destination "platform=macOS" \
+    -derivedDataPath "$BUILD_DIR" \
+    -allowProvisioningUpdates \
+    DEVELOPMENT_TEAM="$TEAM_ID" \
+    -quiet
+  APP_PATH=$(find "$BUILD_DIR/Build/Products/Debug" -maxdepth 1 -name "*.app" | head -1)
+  [ -n "$APP_PATH" ] || { echo "Build finished but no .app was found."; exit 1; }
+  EXECUTABLE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP_PATH/Contents/Info.plist")
+  echo "▸ Running schema setup (takes up to a minute; a Two Cents window may flash open)…"
+  LOG=$(mktemp)
+  "$APP_PATH/Contents/MacOS/$EXECUTABLE" -initializeCloudKitSchema 2>&1 | tee "$LOG" | grep --line-buffered "TWOCENTS" || true
+  finish "$LOG" ""
+  exit 0
+fi
 
 echo "▸ Looking for a connected iPhone…"
 DEVICES_JSON=$(mktemp)
@@ -98,18 +141,4 @@ xcrun devicectl device process launch \
   --terminate-existing \
   "$BUNDLE_ID" -- -initializeCloudKitSchema 2>&1 | tee "$LOG" | grep --line-buffered "TWOCENTS" || true
 
-if grep -q "TWOCENTS_SCHEMA_OK" "$LOG"; then
-  echo
-  echo "✅ Development schema is complete, including cloudkit.share."
-  echo
-  echo "Next:"
-  echo "  1. In the CloudKit Console (opening now): Development → Deploy Schema Changes… → Deploy."
-  echo "     The list should include \"Create cloudkit.share type\"."
-  echo "  2. Reinstall Two Cents from TestFlight on $DEVICE_NAME (this replaced it with a Debug copy)."
-  open "https://icloud.developer.apple.com/dashboard/database/teams/$TEAM_ID/containers/$CONTAINER_ID/environments/DEVELOPMENT/types"
-else
-  echo
-  echo "❌ Schema setup didn't finish. Full output:"
-  cat "$LOG"
-  exit 1
-fi
+finish "$LOG" "$DEVICE_NAME"

@@ -9,6 +9,22 @@ struct MacSettingsView: View {
         TabView {
             Tab("General", systemImage: "gearshape") { MacGeneralSettings() }
             Tab("Sharing", systemImage: "person.2") { MacSharingSettings() }
+            Tab("Merchants", systemImage: "storefront") {
+                CurrentHousehold { household in NavigationStack { MerchantsView(household: household) } }
+            }
+            Tab("Features", systemImage: "switch.2") {
+                CurrentHousehold { household in NavigationStack { FeaturesSettingsView(household: household) } }
+            }
+            Tab("Reset", systemImage: "arrow.counterclockwise") {
+                CurrentHousehold { household in
+                    NavigationStack {
+                        ResetView(household: household)
+                            .toolbar {
+                                NavigationLink("Set Up from a Spreadsheet…") { SpreadsheetSetupView(household: household) }
+                            }
+                    }
+                }
+            }
             Tab("Notifications", systemImage: "bell.badge") { MacNotificationSettings() }
             Tab("iCloud Sync", systemImage: "icloud") {
                 NavigationStack { SyncStatusView() }
@@ -17,7 +33,7 @@ struct MacSettingsView: View {
                 NavigationStack { AboutView() }
             }
         }
-        .frame(width: 520, height: 440)
+        .frame(width: 560, height: 520)
         .environment(\.managedObjectContext, PersistenceController.shared.container.viewContext)
     }
 }

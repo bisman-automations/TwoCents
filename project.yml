@@ -10,7 +10,7 @@ settings:
     APP_BUNDLE_ID: com.bismanautomations.twocents
     APP_GROUP_ID: group.com.bismanautomations.twocents
     ICLOUD_CONTAINER_ID: iCloud.com.bismanautomations.twocents
-    MARKETING_VERSION: "1.3.0"
+    MARKETING_VERSION: "1.4.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
@@ -189,6 +189,7 @@ targets:
     sources:
       - Tests/TransactionImportTests.swift
       - Tests/MigrationTests.swift
+      - Tests/MerchantNamesTests.swift
       - path: Tests/Fixtures
         buildPhase: resources
     settings:
@@ -265,6 +266,8 @@ targets:
       - App/Views/AboutView.swift
       - App/Views/ReportsView.swift
       - App/Views/AdaptiveLayout.swift
+      - App/Views/FeatureViews.swift
+      - App/Views/MerchantViews.swift
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: Resources/MacAssets.xcassets

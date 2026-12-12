@@ -107,3 +107,106 @@ final class TransactionImportTests: XCTestCase {
         XCTAssertNil(TransactionImporter.parseAmount("n/a"))
     }
 }
+
+/// PDF statements, tested on their extracted text. The sample is made up, laid out like a
+/// real bank's transaction history (date, description and signed amount on separate lines).
+final class StatementImportTests: XCTestCase {
+    private let sample = """
+    12/8/26, 10:46 PM
+    Transaction history - All activity · Sample Bank
+    Page 1 of 2
+    DATE
+    DESCRIPTION
+    DEBITS
+    CREDITS
+    12/8/2026
+    PRE APPLE CASH BALANCE ADD LOC
+    -$17.15
+    12/4/2026
+    BANK XFER APPLE CASH \\WEB
+    $650.79
+    12/3/2026
+    TRANSFER FROM X1111 TO X2222 DECEMBER
+    -$250.00
+    12/3/2026
+    TRANSFER FROM X1111 TO X2222 DECEMBER
+    -$250.00
+    12/3/2026
+    TRANSFER FROM X1111 TO X2222 DECEMBER
+    $250.00
+    12/2/2026
+    INS PAYMNT SAMPLE HEALTH PPD DOE JANE
+    $312.50
+    12/1/2026
+    PAYROLL SAMPLECO PAYROLL PPD JOHN DOE
+    $2,100.00
+    11/30/2026
+    PAYMENT APPLECARD GSBANK \\WEB
+    -$1,450.00
+    11/27/2026
+    DBT CRD 1234 5678 GROCERY MART BISMARCK ND C#0000
+    -$85.40
+    11/27/2026
+    LOAN SAMPLE MORTGAGE
+    -$1,240.00
+    11/16/2026
+    SERVICE CHARGE
+    11/16/2026
+    INTEREST DEPOSIT
+    $0.42
+    Totals
+    Transactions: 11
+    - $3,292.55
+    $3,313.71
+    """
+
+    func testReadsEveryTransaction() throws {
+        let result = try StatementText.parse(sample)
+        XCTAssertEqual(result.transactions.count, 11)
+        XCTAssertEqual(result.skipped, 1, "The $0 service charge has no amount")
+        XCTAssertEqual(Set(result.transactions.map(\.id)).count, 11, "Identical transfers stay separate")
+    }
+
+    func testSortsMoneyInAndOut() throws {
+        let t = try StatementText.parse(sample).transactions
+        func row(_ text: String) -> ImportedTransaction? { t.first { $0.details.contains(text) } }
+
+        let grocery = try XCTUnwrap(row("GROCERY MART"))
+        XCTAssertNil(grocery.moneyIn)
+        XCTAssertEqual(grocery.amountCents, 8_540)
+        XCTAssertEqual(grocery.merchant, "Grocery Mart Bismarck")
+        XCTAssertFalse(grocery.isNotSpending)
+
+        XCTAssertTrue(try XCTUnwrap(row("PAYMENT APPLECARD")).isCardPayment)
+        XCTAssertTrue(try XCTUnwrap(t.first { $0.details.contains("TRANSFER") && $0.moneyIn == nil }).isTransfer)
+        XCTAssertTrue(try XCTUnwrap(row("PRE APPLE CASH")).isPending)
+        XCTAssertNil(try XCTUnwrap(row("LOAN SAMPLE MORTGAGE")).moneyIn, "A mortgage payment is spending")
+
+        XCTAssertEqual(row("PAYROLL")?.moneyIn, .income)
+        XCTAssertEqual(row("PAYROLL")?.amountCents, 210_000)
+        XCTAssertEqual(row("INS PAYMNT")?.moneyIn, .refund, "An insurance claim gives money back")
+        XCTAssertEqual(row("BANK XFER")?.moneyIn, .skip)
+        XCTAssertEqual(t.first { $0.details.contains("TRANSFER FROM") && $0.moneyIn != nil }?.moneyIn, .skip)
+        XCTAssertEqual(row("INTEREST")?.moneyIn, .income)
+    }
+
+    func testOneLineRowsWithBalanceAndMarks() throws {
+        let text = """
+        Date Description Withdrawals Deposits Balance
+        01/05/26 COFFEE SHOP 4.50 DR 995.50
+        01/06/26 PAYROLL ACME 1,200.00 CR 2,195.50
+        2026-01-07 RENT (1,000.00) 1,195.50
+        01/08/26 ELECTRIC CO 2100.00 DR 9,095.50
+        """
+        let t = try StatementText.parse(text).transactions
+        XCTAssertEqual(t.map(\.amountCents), [450, 120_000, 100_000, 210_000])
+        XCTAssertEqual(t[3].merchant, "Electric Co")
+        XCTAssertNil(t[0].moneyIn)
+        XCTAssertEqual(t[1].moneyIn, .income)
+        XCTAssertNil(t[2].moneyIn)
+    }
+
+    func testNoTransactions() {
+        XCTAssertThrowsError(try StatementText.parse("Just a letter\nwith no transactions"))
+    }
+}

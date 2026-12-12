@@ -142,7 +142,7 @@ final class MessagesModel: ObservableObject {
         payload.amountCents = amountCents
         payload.categoryName = category.displayName
         payload.emoji = category.displayEmoji
-        payload.merchant = expense.merchant
+        payload.merchant = expense.merchantName
         payload.spender = expense.spenderName ?? ""
         payload.remainingCents = BudgetStore.remaining(in: category)
         payload.limitCents = category.monthlyLimitCents

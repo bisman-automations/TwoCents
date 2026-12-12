@@ -64,7 +64,7 @@ struct MonthPicker: View {
 }
 
 private struct MonthBudgetList: View {
-    let household: Household
+    @ObservedObject var household: Household
     let month: Date
     @FetchRequest private var expenses: FetchedResults<Expense>
     @FetchRequest private var categories: FetchedResults<BudgetCategory>
@@ -76,7 +76,7 @@ private struct MonthBudgetList: View {
     @FetchRequest private var contributions: FetchedResults<GoalContribution>
 
     init(household: Household, month: Date) {
-        self.household = household
+        _household = ObservedObject(wrappedValue: household)
         self.month = month
         let interval = BudgetStore.monthInterval(for: month)
         _expenses = FetchRequest(
@@ -108,11 +108,22 @@ private struct MonthBudgetList: View {
 
     var body: some View {
         let summary = makeSummary()
+        let isThisMonth = Calendar.current.isDate(month, equalTo: .now, toGranularity: .month)
         List {
             Section {
                 TotalCard(summary: summary)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
+            }
+            if isThisMonth && household.isEnabled(.leftoverSweep) {
+                LeftoverSweepBanner(household: household)
+            }
+            if household.isEnabled(.plan) {
+                Section {
+                    NavigationLink { PlanView(household: household, month: month) } label: {
+                        Label("Monthly Plan", systemImage: BudgetFeature.plan.systemImage)
+                    }
+                }
             }
             IncomeSection(household: household, month: month, summary: summary)
             Section("Categories") {
@@ -126,11 +137,14 @@ private struct MonthBudgetList: View {
                 }
             }
             GoalsSection(household: household, goals: Array(goals))
-            if Calendar.current.isDate(month, equalTo: .now, toGranularity: .month) {
+            if isThisMonth {
                 UpcomingBillsSection(household: household)
             }
         }
         .readableContentWidth()
+        .onAppear {
+            if household.isEnabled(.emergencyFund) { BudgetStore.refreshEmergencyTargets(in: household) }
+        }
     }
 
     private func makeSummary() -> MonthSummary {

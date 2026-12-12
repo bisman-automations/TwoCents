@@ -373,6 +373,9 @@ struct GoalEditorView: View {
     @State private var monthly = ""
     @State private var hasDate = false
     @State private var date = Calendar.current.date(byAdding: .month, value: 12, to: .now) ?? .now
+    @State private var emergencyMonths = 0
+
+    private var monthlyExpenses: Int64 { BudgetStore.monthlyExpenses(for: household) }
 
     var body: some View {
         NavigationStack {
@@ -382,8 +385,29 @@ struct GoalEditorView: View {
                         .onChange(of: emoji) { _, value in if value.count > 1 { emoji = String(value.suffix(1)) } }
                     TextField("Name (Christmas, Vacation…)", text: $name)
                 }
+                if household.isEnabled(.emergencyFund) {
+                    Section {
+                        Picker("Size", selection: $emergencyMonths) {
+                            Text("Set an amount").tag(0)
+                            ForEach([3, 4, 6, 9, 12], id: \.self) { Text("\($0) months of expenses").tag($0) }
+                        }
+                        .onChange(of: emergencyMonths) { _, months in
+                            if months > 0 {
+                                target = Money.plain(monthlyExpenses * Int64(months))
+                                if name.isEmpty { name = "Emergency Fund"; emoji = "🛟" }
+                            }
+                        }
+                    } header: {
+                        Text("Emergency Fund")
+                    } footer: {
+                        if emergencyMonths > 0 {
+                            Text("Your expenses are about \(Money.format(monthlyExpenses, showCents: false)) a month (limits, bills and set-asides). The goal follows them as your budget changes.")
+                        }
+                    }
+                }
                 Section {
                     TextField("Goal amount", text: $target)
+                        .disabled(emergencyMonths > 0)
                         #if os(iOS)
                         .keyboardType(.decimalPad)
                         #endif
@@ -420,6 +444,7 @@ struct GoalEditorView: View {
                 monthly = goal.monthlyCents > 0 ? Money.plain(goal.monthlyCents) : ""
                 hasDate = goal.targetDate != nil
                 date = goal.targetDate ?? date
+                emergencyMonths = goal.kind == "emergency" ? Int(goal.monthsOfExpenses) : 0
             }
         }
     }
@@ -433,10 +458,15 @@ struct GoalEditorView: View {
             goal.targetCents = targetCents
             goal.monthlyCents = monthlyCents
             goal.targetDate = hasDate ? date : nil
+            goal.kind = emergencyMonths > 0 ? "emergency" : nil
+            goal.monthsOfExpenses = Int16(emergencyMonths)
             try? BudgetStore.save()
-        } else {
-            try? BudgetStore.addGoal(name: name, emoji: emoji.isEmpty ? "🎯" : emoji, targetCents: targetCents,
-                                     monthlyCents: monthlyCents, targetDate: hasDate ? date : nil, household: household)
+        } else if let created = try? BudgetStore.addGoal(name: name, emoji: emoji.isEmpty ? "🎯" : emoji, targetCents: targetCents,
+                                                        monthlyCents: monthlyCents, targetDate: hasDate ? date : nil,
+                                                        household: household), emergencyMonths > 0 {
+            created.kind = "emergency"
+            created.monthsOfExpenses = Int16(emergencyMonths)
+            try? BudgetStore.save()
         }
         dismiss()
     }
