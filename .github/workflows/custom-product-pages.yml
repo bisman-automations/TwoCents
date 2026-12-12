@@ -1,3 +1,4 @@
+# Repo-specific: Two Cents' custom product pages (scripts/create_custom_product_pages.py).
 name: Custom Product Pages
 
 # Creates or updates the custom product pages in fastlane/custom_product_pages.json, using

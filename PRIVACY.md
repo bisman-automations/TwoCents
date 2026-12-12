@@ -15,4 +15,4 @@ Two Cents doesn't collect, store or share any of your data with the developer or
 
 **Deleting your data.** Delete expenses or categories in the app. Stop sharing from Settings → Invite Spouse → Stop Sharing. To remove everything, delete the app's data in Settings → [your name] → iCloud → Manage Storage.
 
-**Contact.** Open an issue at https://github.com/bisman-automations/TwoCents/issues.
+**Contact.** Open an issue at https://github.com/BisMan-Catholic/TwoCents/issues.
