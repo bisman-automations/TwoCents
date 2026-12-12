@@ -322,6 +322,12 @@ struct ImportCandidate: Identifiable {
     var spender: String
     /// For money coming in: income, refund or skip. nil for spending.
     var kind: MoneyInKind? = nil
+    /// The merchant as Two Cents will show it (its merchant name, or tidied).
+    var merchantName: String = ""
+    /// A known merchant this raw name probably is, offered in the preview.
+    var suggestedMerchant: String? = nil
+    /// Set when you accept the suggestion: the raw name is linked on import.
+    var linkToMerchant: String? = nil
 
     var id: String { transaction.id }
     var isMoneyIn: Bool { transaction.moneyIn != nil }
@@ -380,6 +386,7 @@ enum ImportMatcher {
         incomeRequest.predicate = NSPredicate(format: "household == %@ AND externalID != nil", household)
         importedIDs.formUnion(((try? context.fetch(incomeRequest)) ?? []).compactMap(\.externalID))
 
+        let knownMerchants = MerchantNames.merchants(in: household).map(\.name)
         return transactions.map { transaction in
             let status: ImportCandidate.Status
             if importedIDs.contains(transaction.id) {
@@ -392,10 +399,14 @@ enum ImportMatcher {
             let category = BudgetStore.suggestedCategory(forMerchant: transaction.merchant, in: household)
                 ?? cardCategoryMatch(transaction.sourceCategory, in: household, categories: categories)
             let kind = transaction.moneyIn
+            let suggestion = kind == nil && status == .new
+                ? MerchantNames.suggestion(for: transaction.merchant, among: knownMerchants, in: household) : nil
             return ImportCandidate(transaction: transaction, status: status,
                                    include: status == .new && (kind?.isImported ?? true) && !transaction.isNotSpending,
                                    categoryID: category?.id, spender: spender(for: transaction.purchasedBy),
-                                   kind: kind)
+                                   kind: kind,
+                                   merchantName: MerchantNames.displayName(for: transaction.merchant, in: household),
+                                   suggestedMerchant: suggestion)
         }
     }
 
@@ -453,6 +464,9 @@ enum ImportMatcher {
                                           household: household, spender: candidate.spender,
                                           externalID: t.id, save: false)
                 continue
+            }
+            if let name = candidate.linkToMerchant {
+                try MerchantNames.rename([t.merchant], to: name, in: household, save: false)
             }
             let category = candidate.categoryID.flatMap { categoriesByID[$0] } ?? fallback
             // A refund is saved as a negative expense, so it gives back to its category.

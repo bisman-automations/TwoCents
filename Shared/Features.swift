@@ -89,8 +89,11 @@ enum ResetTools {
     }
 
     /// Forgets which category each merchant goes in (learned from your picks).
+    /// Merchant names stay.
     static func clearMerchantRules(in household: Household) throws {
-        for rule in (household.merchantRules as? Set<MerchantRule>) ?? [] { BudgetStore.context.delete(rule) }
+        for rule in (household.merchantRules as? Set<MerchantRule>) ?? [] {
+            if rule.displayName?.nilIfEmpty != nil { rule.category = nil } else { BudgetStore.context.delete(rule) }
+        }
         try BudgetStore.save()
     }
 
@@ -377,6 +380,8 @@ extension BudgetStore {
         let name: String
         let totalCents: Int64
         let gifts: [Expense]
+        /// The raw merchant names behind this recipient (empty for gifts with no merchant).
+        var rawNames: [String] = []
     }
 
     static func givingByRecipient(in household: Household, year: Int) -> [GivingRecipient] {
@@ -388,8 +393,15 @@ extension BudgetStore {
                                         household, start as NSDate, end as NSDate)
         request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: true)]
         let gifts = (try? context.fetch(request)) ?? []
-        return Dictionary(grouping: gifts) { ($0.merchant?.nilIfEmpty ?? $0.category?.displayName ?? "Giving") }
-            .map { GivingRecipient(name: $0.key, totalCents: $0.value.reduce(0) { $0 + $1.amountCents }, gifts: $0.value) }
+        // Grouped by merchant name, so a charity that shows up under several raw names
+        // (a new card processor, a cut-off statement name) is one recipient.
+        let label: (Expense) -> String = { $0.merchantName ?? $0.category?.displayName ?? "Giving" }
+        return Dictionary(grouping: gifts) { MerchantNames.groupKey(label($0)) }
+            .map { _, gifts in
+                let name = Dictionary(grouping: gifts, by: label).max { $0.value.count < $1.value.count }?.key ?? "Giving"
+                return GivingRecipient(name: name, totalCents: gifts.reduce(0) { $0 + $1.amountCents }, gifts: gifts,
+                                       rawNames: Array(Set(gifts.compactMap { $0.merchant?.nilIfEmpty })).sorted())
+            }
             .sorted { $0.totalCents > $1.totalCents }
     }
 

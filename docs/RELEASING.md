@@ -36,6 +36,8 @@ If a store ever fails to migrate, the app deletes the local copy and downloads e
 
 **1.4 adds model version 5** (PaySchedule and Debt record types; new fields on Household, BudgetCategory, Expense, RecurringBill, Goal and GoalContribution). Initialize the CloudKit schema from a 1.4 Debug build and deploy it to Production before releasing 1.4, or 1.3 and older devices won't see the new data and 1.4 devices can't save it.
 
+**1.4 also adds model version 6** (MerchantRule.displayName, for merchant names). Version 5 shipped to TestFlight first, so it stays as its own migration stage. Initialize the CloudKit schema again from a Debug build that has version 6 and deploy it before releasing 1.4.
+
 ## Apple Card import (FinanceKit)
 
 The Apple Card import uses FinanceKit, which needs a managed entitlement from Apple:

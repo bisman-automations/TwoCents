@@ -24,9 +24,10 @@ All notable changes to Two Cents are documented here.
   - **Reimbursements**: mark an expense you'll be paid back for (FSA, HSA, insurance, work) and match the money when it comes back.
   - **Yearly Bills and Insurance**: bills due every 3, 6 or 12 months, added only in the months they're due, with what to set aside each month; insurance policies with a renewal date and notes.
   - **Debt Payoff**: loans and card balances with a payoff date and interest, and how much sooner an extra payment gets you there.
+- **Merchant names** (Settings → Merchants): when a store shows up under more than one name (a new card processor, or a statement that cuts the name short), combine them into one merchant with the name you choose. Combined merchants are one line in Activity search, Reports, Giving by Recipient and the year-end giving statement, and share one category. Touch and hold a recipient in Giving to rename or combine it. Imports suggest a match when a new name looks like a merchant you already have. Names also come in cleaner: card processor codes like "GIV*", "SQ *" and "TST*" are dropped. The original names stay on each expense, so duplicates are still caught. Merchant names sync between you through iCloud, which adds a field to the iCloud schema.
 - **Set up from a spreadsheet**: export your budget from Numbers, Excel or Google Sheets as CSV and turn its lines into categories, bills and paychecks after a review.
-- **Reset** (Settings → Reset): start rollover over for every category, or for one in its editor, so nothing carries over from earlier months; undo the last import; forget learned store categories; forget import card and cardholder names. Each asks first.
-- On the Mac, turned-on features appear in the sidebar, and Settings has Features and Reset tabs.
+- **Reset** (Settings → Reset): start rollover over for every category, or for one in its editor, so nothing carries over from earlier months; undo the last import; forget learned store categories; forget merchant names; forget import card and cardholder names. Each asks first.
+- On the Mac, turned-on features appear in the sidebar, and Settings has Merchants, Features and Reset tabs.
 
 ## [1.3.0] - Unreleased
 

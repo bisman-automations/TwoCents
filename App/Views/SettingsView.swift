@@ -33,6 +33,7 @@ struct SettingsView: View {
 
                 Section("Planning") {
                     NavigationLink("Categories & Limits") { CategoryListView(household: household) }
+                    NavigationLink("Merchants") { MerchantsView(household: household) }
                     NavigationLink("Recurring Bills") { RecurringBillsView(household: household) }
                     NavigationLink("Budgets") { BudgetsListView() }
                     NavigationLink { FeaturesSettingsView(household: household) } label: {

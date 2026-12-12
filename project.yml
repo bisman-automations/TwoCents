@@ -189,6 +189,7 @@ targets:
     sources:
       - Tests/TransactionImportTests.swift
       - Tests/MigrationTests.swift
+      - Tests/MerchantNamesTests.swift
       - path: Tests/Fixtures
         buildPhase: resources
     settings:
@@ -266,6 +267,7 @@ targets:
       - App/Views/ReportsView.swift
       - App/Views/AdaptiveLayout.swift
       - App/Views/FeatureViews.swift
+      - App/Views/MerchantViews.swift
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: Resources/MacAssets.xcassets

@@ -26,7 +26,7 @@ struct ActivityFilter: Equatable {
             let wanted = String(query.dropFirst())
             return expense.tagList.contains { $0.hasPrefix(wanted) }
         }
-        let haystack = [expense.merchant, expense.note, expense.category?.displayName, expense.spenderName,
+        let haystack = [expense.merchant, expense.merchantName, expense.note, expense.category?.displayName, expense.spenderName,
                         expense.tagList.joined(separator: " "), expense.paymentCard, Money.plain(expense.amountCents)]
             .compactMap { $0?.lowercased() }
         return haystack.contains { $0.contains(query) }

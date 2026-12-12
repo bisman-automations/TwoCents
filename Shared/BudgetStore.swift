@@ -145,7 +145,7 @@ enum BudgetStore {
 
     // MARK: Merchants
 
-    static func merchantKey(_ merchant: String) -> String {
+    nonisolated static func merchantKey(_ merchant: String) -> String {
         merchant.lowercased()
             .folding(options: [.diacriticInsensitive], locale: .current)
             .filter { $0.isLetter || $0.isNumber }
@@ -159,7 +159,13 @@ enum BudgetStore {
         request.predicate = NSPredicate(format: "household == %@ AND merchantKey == %@", household, key)
         request.sortDescriptors = [NSSortDescriptor(key: "updatedAt", ascending: false)]
         request.fetchLimit = 1
-        return (try? context.fetch(request).first)?.category
+        guard let rule = try? context.fetch(request).first else { return nil }
+        if let category = rule.category { return category }
+        // A merchant name shares one category across all its raw names.
+        guard let name = rule.displayName?.nilIfEmpty else { return nil }
+        return MerchantNames.rules(named: name, in: household, context: context)
+            .filter { $0.category != nil }
+            .max { ($0.updatedAt ?? .distantPast) < ($1.updatedAt ?? .distantPast) }?.category
     }
 
     static func learn(merchant: String, category: BudgetCategory, household: Household) {
@@ -176,6 +182,13 @@ enum BudgetStore {
         }()
         rule.category = category
         rule.updatedAt = .now
+        // Every raw name of the same merchant follows the new category.
+        if let name = rule.displayName?.nilIfEmpty {
+            for sibling in MerchantNames.rules(named: name, in: household, context: context) where sibling != rule {
+                sibling.category = category
+                sibling.updatedAt = .now
+            }
+        }
     }
 
     // MARK: Expenses

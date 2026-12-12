@@ -124,7 +124,7 @@ struct ReportData {
         for e in expenses.sorted(by: { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }) {
             lines.append([
                 e.date.map { $0.formatted(dateFormat) } ?? "",
-                field(e.merchant ?? ""),
+                field(e.merchantName ?? ""),
                 field(e.category?.displayName ?? "Uncategorized"),
                 Money.plain(e.amountCents),
                 field(e.spenderName ?? ""),

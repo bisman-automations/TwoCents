@@ -144,13 +144,14 @@ final class PersistenceController: @unchecked Sendable {
         }
         let v1 = reference(BudgetModel.v1), v2 = reference(BudgetModel.v2)
         let v3 = reference(BudgetModel.v3), v4 = reference(BudgetModel.v4)
-        let v5 = reference(BudgetModel.shared)
+        let v5 = reference(BudgetModel.v5), v6 = reference(BudgetModel.shared)
         // Each stage only adds entities and attributes, so no custom handlers are needed.
         return NSStagedMigrationManager([
             NSCustomMigrationStage(migratingFrom: v1, to: v2),
             NSCustomMigrationStage(migratingFrom: v2, to: v3),
             NSCustomMigrationStage(migratingFrom: v3, to: v4),
             NSCustomMigrationStage(migratingFrom: v4, to: v5),
+            NSCustomMigrationStage(migratingFrom: v5, to: v6),
         ])
     }
 

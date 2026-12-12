@@ -9,6 +9,9 @@ struct MacSettingsView: View {
         TabView {
             Tab("General", systemImage: "gearshape") { MacGeneralSettings() }
             Tab("Sharing", systemImage: "person.2") { MacSharingSettings() }
+            Tab("Merchants", systemImage: "storefront") {
+                CurrentHousehold { household in NavigationStack { MerchantsView(household: household) } }
+            }
             Tab("Features", systemImage: "switch.2") {
                 CurrentHousehold { household in NavigationStack { FeaturesSettingsView(household: household) } }
             }

@@ -99,12 +99,13 @@ struct ResetView: View {
     @State private var message: String?
 
     enum Action: String, Identifiable {
-        case rollover, merchantRules, importNames, undoImport
+        case rollover, merchantRules, merchantNames, importNames, undoImport
         var id: String { rawValue }
         var title: String {
             switch self {
             case .rollover: "Start Rollover Over?"
             case .merchantRules: "Forget Learned Categories?"
+            case .merchantNames: "Forget Merchant Names?"
             case .importNames: "Forget Card and Cardholder Names?"
             case .undoImport: "Undo the Last Import?"
             }
@@ -112,7 +113,8 @@ struct ResetView: View {
         var detail: String {
             switch self {
             case .rollover: "Every category starts this month with no money carried over from earlier months. Past expenses stay as they are."
-            case .merchantRules: "Two Cents forgets which category each store goes in. It learns again from the categories you pick."
+            case .merchantRules: "Two Cents forgets which category each store goes in. It learns again from the categories you pick. Merchant names stay."
+            case .merchantNames: "Every merchant goes back to the name it came in with, and combined merchants are split again. Expenses and learned categories stay."
             case .importNames: "Imports on this device forget the card names and cardholder names you chose."
             case .undoImport: "Deletes the expenses and income the last import added. This can't be undone."
             }
@@ -146,10 +148,12 @@ struct ResetView: View {
             Section {
                 Button("Forget Learned Categories") { confirming = .merchantRules }
                     .disabled(!canEdit)
+                Button("Forget Merchant Names") { confirming = .merchantNames }
+                    .disabled(!canEdit)
             } header: {
-                Text("Categories")
+                Text("Merchants")
             } footer: {
-                Text("Two Cents remembers the category you pick for each store and uses it next time.")
+                Text("Two Cents remembers the category you pick for each store, and the names you give merchants in Settings → Merchants.")
             }
             if let message {
                 Section { Text(message).foregroundStyle(.secondary) }
@@ -175,6 +179,10 @@ struct ResetView: View {
             case .merchantRules:
                 try ResetTools.clearMerchantRules(in: household)
                 message = "Learned categories cleared."
+            case .merchantNames:
+                try MerchantNames.forgetAll(in: household)
+                MerchantUI.didChange()
+                message = "Merchant names cleared."
             case .importNames:
                 ResetTools.forgetImportNames()
                 message = "Card and cardholder names cleared on this device."
@@ -548,8 +556,11 @@ struct GivingView: View {
     let household: Household
     @State private var year = Calendar.current.component(.year, from: .now)
     @State private var statementURL: URL?
+    @State private var renaming: MerchantRenameRequest?
+    @State private var refresh = 0
 
     var body: some View {
+        let _ = refresh
         let recipients = BudgetStore.givingByRecipient(in: household, year: year)
         let total = recipients.reduce(0) { $0 + $1.totalCents }
         List {
@@ -557,7 +568,7 @@ struct GivingView: View {
                 LabeledContent("Given in \(String(year))", value: Money.format(total))
                     .font(.headline)
             }
-            Section("By Recipient") {
+            Section {
                 if recipients.isEmpty {
                     Text("No giving recorded in \(String(year)). Mark a category as Giving in Categories & Limits.")
                         .foregroundStyle(.secondary)
@@ -571,7 +582,22 @@ struct GivingView: View {
                         }
                     } label: {
                         LabeledContent(r.name, value: Money.format(r.totalCents))
+                            .contextMenu {
+                                MerchantMenu(household: household, name: r.name, rawNames: r.rawNames,
+                                             neighbors: recipients.map { MerchantRenameRequest(name: $0.name, rawNames: $0.rawNames) },
+                                             renaming: $renaming)
+                            }
                     }
+                }
+            } header: {
+                Text("By Recipient")
+            } footer: {
+                if recipients.count > 1 {
+                    #if os(macOS)
+                    Text("Same charity listed twice? Control-click one to combine them, or rename it. Manage all names in Settings → Merchants.")
+                    #else
+                    Text("Same charity listed twice? Touch and hold one to combine them, or rename it. Manage all names in Settings → Merchants.")
+                    #endif
                 }
             }
             if let statementURL {
@@ -590,14 +616,18 @@ struct GivingView: View {
                     .labelsHidden()
             }
         }
-        .task(id: year) { statementURL = writeStatement(recipients: BudgetStore.givingByRecipient(in: household, year: year)) }
+        .task(id: "\(year)-\(refresh)") {
+            statementURL = writeStatement(recipients: BudgetStore.givingByRecipient(in: household, year: year))
+        }
+        .merchantRenameAlert($renaming, household: household)
+        .onReceive(NotificationCenter.default.publisher(for: .budgetDataChanged)) { _ in refresh += 1 }
     }
 
     private func writeStatement(recipients: [BudgetStore.GivingRecipient]) -> URL? {
         guard !recipients.isEmpty else { return nil }
         var lines = ["Date,Recipient,Amount,Note"]
         for gift in recipients.flatMap(\.gifts).sorted(by: { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }) {
-            let recipient = (gift.merchant ?? "").replacingOccurrences(of: "\"", with: "\"\"")
+            let recipient = (gift.merchantName ?? "").replacingOccurrences(of: "\"", with: "\"\"")
             let note = (gift.note ?? "").replacingOccurrences(of: "\"", with: "\"\"")
             lines.append("\(gift.date?.formatted(.iso8601.year().month().day()) ?? ""),\"\(recipient)\",\(Money.plain(gift.amountCents)),\"\(note)\"")
         }

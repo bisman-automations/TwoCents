@@ -130,7 +130,7 @@ final class Expense: NSManagedObject, Identifiable {
 
     var expenseSource: ExpenseSource { ExpenseSource(rawValue: source ?? "") ?? .app }
     var title: String {
-        if let merchant, !merchant.isEmpty { return merchant }
+        if let merchantName, !merchantName.isEmpty { return merchantName }
         return category?.displayName ?? "Expense"
     }
 
@@ -155,6 +155,9 @@ final class Expense: NSManagedObject, Identifiable {
 final class MerchantRule: NSManagedObject {
     @NSManaged var id: UUID?
     @NSManaged var merchantKey: String?
+    /// The name this merchant goes by in Two Cents. Raw names that share a display name
+    /// are one merchant: they're grouped together and share a category.
+    @NSManaged var displayName: String?
     @NSManaged var updatedAt: Date?
     @NSManaged var category: BudgetCategory?
     @NSManaged var household: Household?
@@ -385,7 +388,7 @@ enum BudgetModel {
     /// The current model. One instance per process: loading a second copy that maps to
     /// the same classes makes Core Data warn that several entities claim the class.
     static let shared: NSManagedObjectModel = locked(make(version: currentVersion))
-    static let currentVersion = 5
+    static let currentVersion = 6
 
     /// The 1.0 model, kept so stores created by 1.0 can be migrated. It isn't mapped to
     /// the model classes, so it doesn't clash with `shared`.
@@ -396,6 +399,8 @@ enum BudgetModel {
     static let v3: NSManagedObjectModel = locked(make(version: 3))
     /// The 1.3 model.
     static let v4: NSManagedObjectModel = locked(make(version: 4))
+    /// The first 1.4 model (TestFlight builds before merchant names).
+    static let v5: NSManagedObjectModel = locked(make(version: 5))
 
     /// A model becomes immutable once a coordinator uses it. Staged migration reads each
     /// model's version checksum, which Core Data refuses to compute for an editable model.
@@ -414,6 +419,7 @@ enum BudgetModel {
     ///   BudgetCategory.rolloverStartDate; Expense.isReimbursable/reimbursesExpenseID;
     ///   RecurringBill.intervalMonths/anchorMonth/kind/notes/renewalDate;
     ///   Goal.kind/monthsOfExpenses; GoalContribution.sweepMonth
+    /// - 6 (app 1.4): MerchantRule.displayName (merchant names)
     ///
     /// Every change must stay CloudKit-compatible (optional or defaulted attributes,
     /// optional relationships with inverses) and lightweight-migratable (add, don't
@@ -675,6 +681,10 @@ enum BudgetModel {
             ]
             householdProps.append(contentsOf: [hPay, hDebts])
             entities.append(contentsOf: [pay, debt])
+        }
+
+        if version >= 6 {
+            rule.properties.append(attribute("displayName", .stringAttributeType))
         }
 
         household.properties = householdProps

@@ -125,7 +125,7 @@ struct ImportPreviewView: View {
                 Section("Spending") {
                     ForEach($candidates) { $candidate in
                         if !candidate.isMoneyIn {
-                            ImportRow(candidate: $candidate, categories: categories)
+                            ImportRow(candidate: $candidate, categories: categories, household: household)
                         }
                     }
                 }
@@ -238,6 +238,7 @@ private struct MoneyInRow: View {
 private struct ImportRow: View {
     @Binding var candidate: ImportCandidate
     let categories: [BudgetCategory]
+    let household: Household
 
     private var category: BudgetCategory? { categories.first { $0.id == candidate.categoryID } }
 
@@ -255,9 +256,13 @@ private struct ImportRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(candidate.transaction.merchant).font(.body.weight(.medium)).lineLimit(1)
+                    Text(candidate.linkToMerchant ?? candidate.merchantName.nilIfEmpty ?? candidate.transaction.merchant)
+                        .font(.body.weight(.medium)).lineLimit(1)
                     Spacer()
                     Text(Money.format(candidate.transaction.amountCents)).monospacedDigit()
+                }
+                if let suggested = candidate.suggestedMerchant {
+                    merchantSuggestion(suggested)
                 }
                 HStack(spacing: 6) {
                     Text(candidate.transaction.date.formatted(.dateTime.month(.abbreviated).day()))
@@ -299,6 +304,37 @@ private struct ImportRow: View {
         }
         .padding(.vertical, 2)
         .opacity(candidate.include ? 1 : 0.6)
+    }
+
+    /// "Same as Saint Gianna's Maternity Home?" with a button to link it.
+    @ViewBuilder
+    private func merchantSuggestion(_ suggested: String) -> some View {
+        if candidate.linkToMerchant == suggested {
+            HStack(spacing: 4) {
+                Image(systemName: "link")
+                Text("Shown as \(suggested) · was \(candidate.transaction.merchant)").lineLimit(1)
+                Button("Undo") { candidate.linkToMerchant = nil }
+                    .buttonStyle(.borderless)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 6) {
+                Text("Same as \(suggested)?").lineLimit(1)
+                Button("Combine") {
+                    candidate.linkToMerchant = suggested
+                    // A merchant shares one category: use the one it already has.
+                    if let raw = MerchantNames.merchants(in: household).first(where: { $0.name == suggested })?.rawNames.first,
+                       let category = BudgetStore.suggestedCategory(forMerchant: raw, in: household) {
+                        candidate.categoryID = category.id
+                    }
+                }
+                .buttonStyle(.borderless)
+                .font(.caption.weight(.semibold))
+            }
+            .font(.caption)
+            .foregroundStyle(.blue)
+        }
     }
 }
 
