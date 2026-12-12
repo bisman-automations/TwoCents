@@ -1,236 +1,38 @@
 name: TestFlight
 
-# Archives signed Release builds and uploads them to App Store Connect, where they show
-# up in TestFlight once Apple finishes processing (usually 5–15 minutes): the iPhone app
-# (with its embedded Apple Watch app) and the Mac app.
-#
-# Runs when you push a version tag (v1.0.0 → version 1.0.0), or on demand from the
-# Actions tab. The build number is the workflow run number, so it always goes up.
-#
-# Signing is fully automatic: Xcode uses the App Store Connect API key to create or
-# fetch the distribution certificate and provisioning profiles in the cloud. Nothing
-# to export from your Mac.
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       version:
-        description: Marketing version (leave blank to use the one in project.yml)
+        description: Marketing version (blank = the one in project.yml)
         required: false
+      platforms:
+        description: Which apps to upload
+        type: choice
+        default: all
+        options: [all, iOS, macOS]
 
-concurrency:
-  group: testflight
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
-  upload:
-    name: Archive & upload
-    runs-on: xcode-27
-    timeout-minutes: 45
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      BUILD_NUMBER: ${{ github.run_number }}
-    steps:
-      - uses: actions/checkout@v5
+  testflight:
+    uses: BisMan-Catholic/.github/.github/workflows/app-testflight.yml@main
+    with:
+      version: ${{ inputs.version }}
+      # A Mac upload problem doesn't fail the iPhone upload.
+      targets: |
+        TwoCents iOS
+        TwoCentsMac macOS optional
+      only: ${{ inputs.platforms }}
+    secrets: inherit
 
-      - name: Check secrets
-        env:
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: |
-          for name in ASC_KEY_ID ASC_ISSUER_ID TEAM_ID ASC_KEY_P8; do
-            if [ -z "${!name}" ]; then echo "::error::Missing secret for $name"; exit 1; fi
-          done
-
-      - name: Work out version
-        id: version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          elif [ -n "${{ inputs.version }}" ]; then
-            VERSION="${{ inputs.version }}"
-          else
-            VERSION=$(grep -E '^\s+MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Building $VERSION ($BUILD_NUMBER)"
-
-      - name: Write API key
-        env:
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: |
-          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
-          printf '%s' "$ASC_KEY_P8" > "$KEY_PATH"
-          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate project
-        run: xcodegen generate
-
-      # The archive is signed ad hoc (entitlements included) so it needs no certificate.
-      # The export step below re-signs it with Apple's cloud-managed distribution
-      # certificate. Archiving with automatic signing made every fresh runner create a new
-      # Apple Development certificate until the account hit Apple's limit.
-      - name: Archive
-        run: |
-          set -o pipefail
-          xcodebuild archive \
-            -project TwoCents.xcodeproj \
-            -scheme TwoCents \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/TwoCents.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY=- \
-            AD_HOC_CODE_SIGNING_ALLOWED=YES \
-            PROVISIONING_PROFILE_SPECIFIER= \
-            MARKETING_VERSION="${{ steps.version.outputs.version }}" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            | xcbeautify --renderer github-actions || exit 1
-
-      - name: Show signed entitlements
-        run: |
-          APP=$(find "$RUNNER_TEMP/TwoCents.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
-          codesign -d --entitlements - --xml "$APP" | plutil -p - || true
-
-      - name: Upload to App Store Connect
-        run: |
-          set -o pipefail
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
-            <key>teamID</key><string>${TEAM_ID}</string>
-            <key>signingStyle</key><string>automatic</string>
-            <key>uploadSymbols</key><true/>
-            <key>manageAppVersionAndBuildNumber</key><false/>
-          </dict>
-          </plist>
-          EOF
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/TwoCents.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            | xcbeautify --renderer github-actions || exit 1
-
-      - name: Summary
-        run: |
-          echo "### Uploaded Two Cents ${{ steps.version.outputs.version }} (${BUILD_NUMBER})" >> "$GITHUB_STEP_SUMMARY"
-          echo "It will appear in TestFlight after Apple finishes processing." >> "$GITHUB_STEP_SUMMARY"
-          echo "To ship it, run the **App Store Release** workflow with version \`${{ steps.version.outputs.version }}\` and build \`${BUILD_NUMBER}\`." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Remove API key
-        if: always()
-        run: rm -f "$KEY_PATH"
-
-
-  mac:
-    name: Mac app archive & upload
-    # The Mac app shares the iPhone app's bundle ID (universal purchase). It needs the
-    # macOS platform added to the app in App Store Connect; until then this job fails
-    # without affecting the iPhone build.
-    runs-on: xcode-27
-    timeout-minutes: 45
-    continue-on-error: true
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      BUILD_NUMBER: ${{ github.run_number }}
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Work out version
-        id: version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF#refs/tags/v}"
-          elif [ -n "${{ inputs.version }}" ]; then
-            VERSION="${{ inputs.version }}"
-          else
-            VERSION=$(grep -E '^\s+MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Write API key
-        env:
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: |
-          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
-          printf '%s' "$ASC_KEY_P8" > "$KEY_PATH"
-          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate project
-        run: xcodegen generate
-
-      # The archive is signed ad hoc (entitlements included) so it needs no certificate.
-      # The export step below re-signs it with Apple's cloud-managed distribution
-      # certificate. Archiving with automatic signing made every fresh runner create a new
-      # Apple Development certificate until the account hit Apple's limit.
-      - name: Archive
-        run: |
-          set -o pipefail
-          xcodebuild archive \
-            -project TwoCents.xcodeproj \
-            -scheme TwoCentsMac \
-            -configuration Release \
-            -destination 'generic/platform=macOS' \
-            -archivePath "$RUNNER_TEMP/TwoCentsMac.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY=- \
-            AD_HOC_CODE_SIGNING_ALLOWED=YES \
-            PROVISIONING_PROFILE_SPECIFIER= \
-            MARKETING_VERSION="${{ steps.version.outputs.version }}" \
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-            | xcbeautify --renderer github-actions || exit 1
-
-      - name: Show signed entitlements
-        run: |
-          APP=$(find "$RUNNER_TEMP/TwoCentsMac.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)
-          codesign -d --entitlements - --xml "$APP" | plutil -p - || true
-
-      - name: Upload to App Store Connect
-        run: |
-          set -o pipefail
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>upload</string>
-            <key>teamID</key><string>${TEAM_ID}</string>
-            <key>signingStyle</key><string>automatic</string>
-            <key>manageAppVersionAndBuildNumber</key><false/>
-          </dict>
-          </plist>
-          EOF
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/TwoCentsMac.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath "$RUNNER_TEMP/export-mac" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            | xcbeautify --renderer github-actions || exit 1
-
-      - name: Remove API key
-        if: always()
-        run: rm -f "$KEY_PATH"
+  screenshots:
+    needs: testflight
+    uses: ./.github/workflows/screenshots.yml
+    with:
+      version: ${{ needs.testflight.outputs.version }}
+      only: ${{ inputs.platforms }}
+    secrets: inherit

@@ -1,173 +1,70 @@
 name: Screenshots
 
-# Captures App Store screenshots on iPhone simulators and uploads them (App Store and
-# iMessage sections) to App Store Connect for the version being released.
-#
-# Runs on its own after each successful TestFlight run, so the hour it takes never
-# holds up the next TestFlight build. Can also be started by hand.
-#
-# GitHub reads workflow_run triggers from the default branch only, so the automatic
-# start works once this file is on main.
+# iPhone, iPad, iPhone Duo, iMessage and custom product page screenshots from
+# TwoCentsUITests/ScreenshotTests. Runs after each TestFlight upload, by hand
+# (on any branch) from the Actions tab, and on a release branch when a
+# commit's message contains [screenshots] (capture only, no upload).
 on:
-  # On release branches, a commit whose message contains [screenshots] captures them
-  # without uploading (GitHub only offers "Run workflow" for workflows on main).
-  push:
-    branches: ['release/**']
-  workflow_run:
-    workflows: [TestFlight]
-    types: [completed]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+      only:
+        type: string
+        default: ""
+      # Declared so a call from TestFlight captures, even though its event is a push.
+      mode:
+        type: string
+        default: capture
+      upload:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       version:
-        description: Marketing version (leave blank to use the one in project.yml)
+        description: App Store version to update (blank = MARKETING_VERSION in project.yml)
         required: false
+      mode:
+        description: Capture new screenshots, or upload the committed ones
+        type: choice
+        default: capture
+        options: [capture, committed]
       upload:
         description: Upload to App Store Connect (untick to only capture and save them)
         type: boolean
         default: true
+  push:
+    branches: ["release/**"]
 
-concurrency:
-  group: screenshots
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
   screenshots:
-    name: App Store screenshots
-    # The images are always attached to the run as an artifact, even if the
-    # App Store Connect upload step doesn't succeed.
+    # A branch push captures only with [screenshots] in its message. A tag push
+    # is TestFlight calling this after an upload.
     if: >-
-      ${{ github.event_name == 'workflow_dispatch'
-          || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
-          || (github.event_name == 'push' && contains(github.event.head_commit.message, '[screenshots]')) }}
-    runs-on: xcode-27
-    timeout-minutes: 120
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          # After a TestFlight run, photograph exactly the commit that was uploaded.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-
-      - name: Work out version
-        id: version
-        run: |
-          TAG="${{ github.event.workflow_run.head_branch }}"
-          if [[ "$TAG" == v[0-9]* ]]; then
-            VERSION="${TAG#v}"
-          elif [ -n "${{ inputs.version }}" ]; then
-            VERSION="${{ inputs.version }}"
-          else
-            VERSION=$(grep -E '^\s+MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate project
-        run: xcodegen generate
-
-      - name: Pick simulators
-        id: sims
-        run: |
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json, re, subprocess
-          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          ios = sorted((k for k in data["devices"] if "iOS" in k),
-                       key=lambda k: [int(x) for x in re.findall(r"\d+", k)])
-          devices = [d for k in reversed(ios) for d in data["devices"][k]]
-          def pick(pattern):
-              found = sorted((d for d in devices if re.fullmatch(pattern, d["name"])),
-                             key=lambda d: [int(x) for x in re.findall(r"\d+", d["name"])], reverse=True)
-              return found[0] if found else None
-          medium = pick(r"iPhone \d+ Pro")          # Dynamic Island, medium display (required)
-          large = pick(r"iPhone \d+ Pro Max")       # Dynamic Island, large display
-          ipad = pick(r"iPad Pro 13-inch.*")        # 13-inch iPad (required once the app supports iPad)
-          duo = pick(r"iPhone Duo.*")               # foldable; needs Xcode 27.1 or later
-          for label, dev in (("medium", medium), ("large", large), ("ipad", ipad), ("duo", duo)):
-              print(f"{label}_udid={dev['udid'] if dev else ''}")
-              print(f"{label}_name={dev['name'] if dev else ''}")
-          PY
-          cat "$GITHUB_OUTPUT"
-
-      - name: Build for testing
-        run: |
-          set -o pipefail
-          # Build once for the simulator; each device then runs the tests without rebuilding.
-          xcodebuild build-for-testing \
-            -project TwoCents.xcodeproj \
-            -scheme TwoCents \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGNING_ALLOWED=NO \
-            | xcbeautify --renderer github-actions || exit 1
-
-      - name: Capture screenshots
-        timeout-minutes: 85
-        run: |
-          set -o pipefail
-          rm -rf fastlane/screenshots/en-US fastlane/screenshots-duo fastlane/custom-product-pages
-          mkdir -p fastlane/screenshots/en-US fastlane/screenshots-duo fastlane/custom-product-pages
-          for size in medium large ipad duo; do
-            case "$size" in
-              medium) UDID="${{ steps.sims.outputs.medium_udid }}" ;;
-              large)  UDID="${{ steps.sims.outputs.large_udid }}" ;;
-              ipad)   UDID="${{ steps.sims.outputs.ipad_udid }}" ;;
-              duo)    UDID="${{ steps.sims.outputs.duo_udid }}" ;;
-            esac
-            [ -z "$UDID" ] && { echo "::warning::No $size simulator found"; continue; }
-            # iPhone Duo screenshots aren't uploaded by fastlane yet: they're saved with the
-            # run's artifact for adding in App Store Connect.
-            OUT=fastlane/screenshots/en-US; [ "$size" = duo ] && OUT=fastlane/screenshots-duo
-            xcrun simctl boot "$UDID" || true
-            xcrun simctl bootstatus "$UDID" -b
-            xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
-              --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
-            xcrun simctl ui "$UDID" appearance light
-            xcodebuild test-without-building \
-              -project TwoCents.xcodeproj \
-              -scheme TwoCents \
-              -destination "id=$UDID" \
-              -derivedDataPath "$RUNNER_TEMP/dd" \
-              -resultBundlePath "$RUNNER_TEMP/$size.xcresult" \
-              -only-testing:TwoCentsUITests/ScreenshotTests \
-              | xcbeautify --renderer github-actions || echo "::warning::Some screenshot tests failed on $size"
-            rm -rf "$RUNNER_TEMP/$size-attachments"
-            xcrun xcresulttool export attachments \
-              --path "$RUNNER_TEMP/$size.xcresult" \
-              --output-path "$RUNNER_TEMP/$size-attachments"
-            python3 scripts/collect_screenshots.py "$RUNNER_TEMP/$size-attachments" "$size" "$OUT"
-            xcrun simctl shutdown "$UDID" || true
-          done
-          find fastlane/screenshots fastlane/screenshots-duo fastlane/custom-product-pages -type f | sort
-
-      - name: Save screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-store-screenshots-${{ steps.version.outputs.version }}
-          path: |
-            fastlane/screenshots/en-US
-            fastlane/screenshots-duo
-            fastlane/custom-product-pages
-          if-no-files-found: warn
-
-      - uses: ruby/setup-ruby@v1
-        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.upload) }}
-        with:
-          ruby-version: '3.4'
-          bundler-cache: true
-
-      - name: Upload to App Store Connect
-        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.upload) }}
-        run: bundle exec fastlane upload_screenshots version:"${{ steps.version.outputs.version }}"
-      - name: Upload iMessage screenshots
-        if: ${{ github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.upload) }}
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography requests pillow
-          BUNDLE_ID=$(grep -E '^\s+APP_BUNDLE_ID:' project.yml | head -1 | awk '{print $2}')
-          "$RUNNER_TEMP/venv/bin/python" scripts/upload_imessage_screenshots.py "$BUNDLE_ID" "${{ steps.version.outputs.version }}"
+      github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+      || contains(github.event.head_commit.message, '[screenshots]')
+    uses: BisMan-Catholic/.github/.github/workflows/app-screenshots.yml@main
+    with:
+      version: ${{ inputs.version }}
+      only: ${{ inputs.only }}
+      mode: ${{ inputs.mode || 'capture' }}
+      upload: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')) && inputs.upload }}
+      ios-tests: TwoCentsUITests/ScreenshotTests
+      # iPhone Duo shots go to fastlane/screenshots-duo, and "cpp-" shots to
+      # fastlane/custom-product-pages for the Custom Product Pages workflow.
+      devices: "medium large ipad duo"
+      # fastlane deliver doesn't know the iMessage sizes, so this replaces the
+      # iMessage app's screenshot sets itself, after deliver's upload.
+      after-upload: |
+        if [ -z "$(find fastlane/screenshots -path '*/iMessage/*' -type f \( -name '*.jpg' -o -name '*.png' \) 2>/dev/null | head -1)" ]; then
+          echo "::warning::No iMessage screenshots to upload"; exit 0
+        fi
+        python3 -m venv "$RUNNER_TEMP/asc-venv"
+        "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet pyjwt cryptography requests pillow
+        BUNDLE_ID=$(grep -E '^\s+APP_BUNDLE_ID:' project.yml | head -1 | awk '{print $2}')
+        "$RUNNER_TEMP/asc-venv/bin/python" scripts/upload_imessage_screenshots.py "$BUNDLE_ID" "$VERSION"
+    secrets: inherit

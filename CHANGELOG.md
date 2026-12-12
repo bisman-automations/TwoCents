@@ -86,4 +86,8 @@ First release.
 - Activity feed with editing and deletion, and an editor for categories and limits
 - App icon and iMessage icon: linked wedding rings beneath a crucifix, in Marian blue and gold
 
+[1.4.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.4.0
+[1.3.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.3.0
+[1.2.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.2.0
+[1.1.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.1.0
 [1.0.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.0.0

@@ -18,3 +18,10 @@ Mac/*.entitlements
 Watch/Info.plist
 Watch/*.entitlements
 __pycache__/
+
+# Never commit App Store Connect keys
+*.p8
+
+# fastlane
+fastlane/report.xml
+fastlane/Preview.html

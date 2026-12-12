@@ -2,29 +2,11 @@
 
 ## One-time setup
 
-### 1. App Store Connect API key
+### 1. Organization setup
 
-1. In App Store Connect, go to **Users and Access → Integrations → App Store Connect API**.
-2. Under **Team Keys**, click **＋**. Name the key `GitHub Actions` and give it the **Admin** role. Admin is required, because Xcode uses the key to create the distribution certificate and provisioning profiles in the cloud.
-3. Download the `.p8` file. Apple only lets you download it once.
-4. Note the **Key ID** (in the key's row) and the **Issuer ID** (above the list).
+The App Store Connect API key, the `ASC_*` and `APPLE_TEAM_ID` organization secrets, the `xcode-27` runner and the `app-store` approval environment are set up once for every BisMan Catholic app. See **One-time setup** in [BisMan-Catholic/.github](https://github.com/BisMan-Catholic/.github#one-time-setup).
 
-### 2. GitHub secrets
-
-In the repo, go to **Settings → Secrets and variables → Actions → New repository secret** and add:
-
-| Secret | Value |
-|---|---|
-| `ASC_KEY_ID` | The Key ID |
-| `ASC_ISSUER_ID` | The Issuer ID |
-| `ASC_KEY_P8` | The full contents of the `.p8` file, including the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` lines |
-| `APPLE_TEAM_ID` | Your 10-character Team ID (Apple Developer → Membership details) |
-
-### 3. Approval gate (optional, recommended)
-
-Under **Settings → Environments → New environment**, create one named `app-store` and add yourself as a **required reviewer**. Every App Store submission then waits for your approval.
-
-### 4. CloudKit production schema
+### 2. CloudKit production schema
 
 TestFlight and App Store builds use the **Production** CloudKit environment, which only has record types that were deployed from Development. That includes the system `cloudkit.share` type, which Development only gets once a share has been saved. Without it, inviting a spouse fails with *"Cannot create new type cloudkit.share in production schema"*.
 
@@ -78,26 +60,29 @@ Once Apple approves the request for the app's bundle ID:
 
 ## Shipping a version
 
-1. On the release branch, update `MARKETING_VERSION` in `project.yml` and add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`.
-2. **Merge the release branch to main.** The **Draft Release** workflow reads the version from `project.yml` and creates a draft release tagged `vX.Y.Z` (targeting main) named "Two Cents X.Y.Z". Its notes are only that version's CHANGELOG section plus a **Full Changelog** link that compares against the newest published release. It refreshes the draft whenever `CHANGELOG.md` or `project.yml` changes on main, and you can run it by hand from **Actions → Draft Release → Run workflow**. A version that's already published is left alone. Release branches (`release/1.x`) don't get a draft until they're merged to main.
-3. **Review the draft and publish it.** Publishing creates the tag, and the **TestFlight** workflow builds and uploads. The build number is the workflow run number.
-4. After Apple finishes processing, the build shows up in TestFlight. Test it, including sharing between two Apple Accounts.
-5. Go to **Actions → App Store Release → Run workflow** and enter the version, plus the build number if you don't want the latest one. Tick **auto_release** to go live as soon as Apple approves it.
+Releases follow the shared steps in [BisMan-Catholic/.github](https://github.com/BisMan-Catholic/.github#releases):
+
+1. On the release branch, update `MARKETING_VERSION` in `project.yml` and date the `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md`, with its link at the bottom.
+2. **Merge the release branch to main.** **Draft Release** creates or refreshes the draft `vX.Y.Z`, whose notes are just that version's CHANGELOG section and a **Full Changelog** link.
+3. **Review the draft and publish it.** Publishing creates the tag. **TestFlight** checks the tag against `project.yml` and the CHANGELOG, uploads the iPhone app (with the Apple Watch app inside) and the Mac app, then runs **Screenshots**.
+4. Test in TestFlight, then run **App Store Release** with the version (and the build number, if not the latest). It submits the iPhone app by default; pick **all** or **macOS** to submit the Mac app too.
+
+Builds from a release branch before it merges: run **TestFlight** by hand from **Actions → TestFlight → Run workflow** on that branch. **Screenshots** can also be run by hand on any branch (untick **upload** to only capture them).
 
 ## Screenshots
 
-After every successful TestFlight run, the separate **Screenshots** workflow starts (you can also run it by hand from the Actions tab). It launches the app in screenshot mode (an in-memory budget with demo data, no iCloud) on the newest iPhone Pro and Pro Max simulators. `UITests/ScreenshotTests.swift` captures:
+After every TestFlight upload, the **Screenshots** workflow runs (you can also run it by hand from the Actions tab, on any branch). Its settings are in `.github/workflows/screenshots.yml`; the steps are the shared ones. It launches the app in screenshot mode (an in-memory budget with demo data, no iCloud) on the newest iPhone Pro and Pro Max simulators. `UITests/ScreenshotTests.swift` captures:
 
 - **App:** Budget, Activity, People, Add Expense
 - **iMessage:** the real Two Cents Messages views shown inside a Messages-style conversation
 
-The images are attached to the workflow run as **app-store-screenshots-X.Y.Z**, then uploaded to App Store Connect with `fastlane upload_screenshots`, replacing the previous set. Because it's a separate workflow, a screenshot problem never affects the TestFlight build. If the upload step fails (for example, fastlane doesn't support a new screen size yet), download the artifact and drag the images into App Store Connect.
+The images are attached to the workflow run as **app-store-screenshots-X.Y.Z**, then uploaded to App Store Connect with `fastlane upload_screenshots`, replacing the previous set. The iMessage screenshots are uploaded afterwards by `scripts/upload_imessage_screenshots.py`, since deliver doesn't know their sizes. A screenshot problem never fails the TestFlight run. If the upload step fails (for example, fastlane doesn't support a new screen size yet), download the artifact and drag the images into App Store Connect.
 
 To change the demo data, edit `Shared/ScreenshotMode.swift`. To change which screens are captured, edit `UITests/ScreenshotTests.swift`.
 
 From 1.3, Two Cents supports iPad (`TARGETED_DEVICE_FAMILY = 1,2`), so App Store Connect needs **13-inch iPad** screenshots for both the app and the iMessage app. The Screenshots workflow captures them on the newest 13-inch iPad Pro simulator. iPad support can't be removed after it ships.
 
-**iPhone Duo:** the full-screen layout needs the iOS 27.1 SDK (Xcode 27.1); CI warns if the runner is older. The workflow also captures iPhone Duo screenshots, but fastlane doesn't upload that size yet, so they're saved in the run's artifact (`screenshots-duo`) for dragging into App Store Connect. Screenshots there add an "iPhone Duo" badge to the product page.
+**iPhone Duo:** the full-screen layout needs the iOS 27.1 SDK (Xcode 27.1); the **Build** run shows which SDKs the runner has. The workflow also captures iPhone Duo screenshots, but fastlane doesn't upload that size yet, so they're saved in the run's artifact (`screenshots-duo`) for dragging into App Store Connect. Screenshots there add an "iPhone Duo" badge to the product page.
 
 To capture screenshots without uploading them, run the Screenshots workflow by hand and untick **upload** (only possible once the workflow is on main), or push a commit to a `release/*` branch with `[screenshots]` in its message.
 
