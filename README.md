@@ -7,7 +7,8 @@
 <p align="center"><b>A shared budget for two, right inside Messages.</b></p>
 
 <p align="center">
-  <a href="https://github.com/bisman-automations/TwoCents/actions/workflows/ci.yml"><img src="https://github.com/bisman-automations/TwoCents/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/BisMan-Catholic/TwoCents/actions/workflows/build.yml"><img src="https://github.com/BisMan-Catholic/TwoCents/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/BisMan-Catholic/TwoCents/actions/workflows/validate.yml"><img src="https://github.com/BisMan-Catholic/TwoCents/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
   <img src="https://img.shields.io/badge/iOS-27%2B-blue" alt="iOS 27+">
   <img src="https://img.shields.io/badge/price-free-brightgreen" alt="Free">
   <img src="https://img.shields.io/badge/data%20collected-none-brightgreen" alt="Data Not Collected">
@@ -95,7 +96,7 @@ Two Cents doesn't collect anything. Your budget lives on your devices and in you
 
 ## Support
 
-Found a bug or have an idea? [Open an issue](https://github.com/bisman-automations/TwoCents/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/BisMan-Catholic/TwoCents/issues).
 
 ---
 
@@ -128,14 +129,18 @@ Set your Team ID under **Signing & Capabilities**, or with `DEVELOPMENT_TEAM` in
 
 ### Continuous integration and releases
 
+The workflows are short callers of the shared ones in [BisMan-Catholic/.github](https://github.com/BisMan-Catholic/.github), which every BisMan Catholic app uses.
+
 | Workflow | Runs when | What it does |
 |---|---|---|
-| **CI** | Every push to `main` and every pull request | Builds every target for the simulator |
-| **TestFlight** | A `v*` tag is pushed (for example, when a GitHub release is published) | Builds signed iPhone and Mac copies and uploads them to TestFlight. |
-| **Screenshots** | A TestFlight run succeeds, or on demand | Captures App Store screenshots in the simulator and uploads them. |
+| **Build** | Every push to `main`, every pull request, and weekly | Builds the iPhone and Mac apps for the simulator and runs the unit tests |
+| **Validate** | Every push to `main` and every pull request | Checks the repo against the BisMan Catholic standards |
+| **Draft Release** | Every push to `main` | Keeps a draft GitHub release for the version in `project.yml`, with its CHANGELOG notes |
+| **TestFlight** | A `v*` tag is pushed (when a draft release is published), or by hand | Builds signed iPhone and Mac copies, uploads them to TestFlight, then runs Screenshots |
+| **Screenshots** | After TestFlight, by hand, or when committed screenshots change on `main` | Captures App Store screenshots in the simulator and uploads them, iMessage ones included |
 | **App Store Release** | Started by hand | Submits a TestFlight build for App Review |
 
-See [docs/RELEASING.md](docs/RELEASING.md) for the one-time setup and the release steps.
+See [docs/RELEASING.md](docs/RELEASING.md) for Two Cents' own setup, and the [shared README](https://github.com/BisMan-Catholic/.github#releases) for the release steps.
 
 ## License
 
