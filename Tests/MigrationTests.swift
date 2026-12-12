@@ -107,6 +107,52 @@ final class MigrationTests: XCTestCase {
         XCTAssertEqual(try new.viewContext.count(for: Income.request()), 0)
     }
 
+    /// A 1.2 store opens with the 1.3 model and the new card field starts empty.
+    func testOneDotTwoStoreMigratesToCurrentModel() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("private.sqlite")
+
+        let old = NSPersistentContainer(name: "V3", managedObjectModel: BudgetModel.v3)
+        let oldDescription = NSPersistentStoreDescription(url: url)
+        oldDescription.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        old.persistentStoreDescriptions = [oldDescription]
+        var loadError: Error?
+        old.loadPersistentStores { _, error in loadError = error }
+        XCTAssertNil(loadError)
+        let household = NSEntityDescription.insertNewObject(forEntityName: "Household", into: old.viewContext)
+        household.setValue(UUID(), forKey: "id")
+        let expense = NSEntityDescription.insertNewObject(forEntityName: "Expense", into: old.viewContext)
+        expense.setValue(UUID(), forKey: "id")
+        expense.setValue("christmas", forKey: "tags")
+        expense.setValue(household, forKey: "household")
+        try old.viewContext.save()
+        for store in old.persistentStoreCoordinator.persistentStores {
+            try old.persistentStoreCoordinator.remove(store)
+        }
+
+        let new = NSPersistentContainer(name: "Current", managedObjectModel: BudgetModel.shared)
+        let newDescription = NSPersistentStoreDescription(url: url)
+        newDescription.setOption(true as NSNumber, forKey: NSPersistentHistoryTrackingKey)
+        newDescription.setOption(PersistenceController.stagedMigrationManager(),
+                                 forKey: NSPersistentStoreStagedMigrationManagerOptionKey)
+        new.persistentStoreDescriptions = [newDescription]
+        new.loadPersistentStores { _, error in loadError = error }
+        XCTAssertNil(loadError, "Migration failed: \(String(describing: loadError))")
+        let migrated = try new.viewContext.fetch(Expense.request()).first
+        XCTAssertEqual(migrated?.tags, "christmas")
+        XCTAssertNil(migrated?.paymentCard)
+        XCTAssertEqual(migrated?.excludeFromBudget, false)
+    }
+
+    func testCardLabelsKeepOnlyLastFourDigits() {
+        XCTAssertEqual(TransactionImporter.cardLabel("4111 1111 1111 1234"), "••1234")
+        XCTAssertEqual(TransactionImporter.cardLabel("1234"), "••1234")
+        XCTAssertEqual(TransactionImporter.cardLabel("Freedom Unlimited"), "Freedom Unlimited")
+        XCTAssertNil(TransactionImporter.cardLabel("  "))
+    }
+
     func testTagParsing() {
         XCTAssertEqual(Expense.parseTags("#Christmas, gifts  gifts,#KIDS"), ["christmas", "gifts", "kids"])
         XCTAssertNil(Expense.joinTags([" ", "#"]))

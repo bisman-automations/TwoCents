@@ -184,7 +184,7 @@ enum BudgetStore {
     static func addExpense(amountCents: Int64, category: BudgetCategory?, merchant: String?,
                            note: String?, date: Date = .now, source: ExpenseSource,
                            household: Household, spender: String? = nil, externalID: String? = nil,
-                           tags: String? = nil, receipt: Data? = nil,
+                           tags: String? = nil, receipt: Data? = nil, card: String? = nil,
                            save shouldSave: Bool = true) throws -> Expense {
         let expense = insert(Expense.self, near: household, in: context)
         expense.id = UUID()
@@ -199,6 +199,7 @@ enum BudgetStore {
         expense.externalID = externalID
         expense.tags = Expense.joinTags([tags ?? ""])
         expense.receiptImage = receipt
+        expense.paymentCard = card?.trimmingCharacters(in: .whitespaces).nilIfEmpty
         expense.household = household
         if let merchant = expense.merchant, let category {
             learn(merchant: merchant, category: category, household: household)
@@ -231,6 +232,17 @@ enum BudgetStore {
         request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
         request.fetchLimit = 1
         return try? context.fetch(request).first
+    }
+
+    /// Cards used before in this budget, most used first, for suggestions and filters.
+    static func knownCards(in household: Household) -> [String] {
+        let request = Expense.request()
+        request.predicate = NSPredicate(format: "household == %@ AND paymentCard != nil", household)
+        var counts: [String: Int] = [:]
+        for expense in (try? context.fetch(request)) ?? [] {
+            if let card = expense.paymentCard { counts[card, default: 0] += 1 }
+        }
+        return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 
     static func expense(externalID: String) -> Expense? {
@@ -280,7 +292,7 @@ enum BudgetStore {
         var spentByCategory: [NSManagedObjectID: Int64] = [:]
         var uncategorized: Int64 = 0
         var bySpender: [String: Int64] = [:]
-        for expense in expenses {
+        for expense in expenses where !expense.excludeFromBudget {
             if let category = expense.category, !category.isArchived {
                 spentByCategory[category.objectID, default: 0] += expense.amountCents
             } else {
@@ -314,7 +326,7 @@ enum BudgetStore {
         guard let earliestAllowed = calendar.date(byAdding: .month, value: -12, to: monthStart) else { return 0 }
 
         let request = Expense.request()
-        request.predicate = NSPredicate(format: "category == %@ AND date >= %@ AND date < %@",
+        request.predicate = NSPredicate(format: "category == %@ AND excludeFromBudget == NO AND date >= %@ AND date < %@",
                                         category, earliestAllowed as NSDate, monthStart as NSDate)
         let expenses = (try? context.fetch(request)) ?? []
         guard let firstDate = expenses.compactMap(\.date).min() else { return 0 }
@@ -346,7 +358,7 @@ enum BudgetStore {
     static func remaining(in category: BudgetCategory, month: Date = .now) -> Int64 {
         guard let household = category.household else { return 0 }
         let spent = expenses(in: household, month: month)
-            .filter { $0.category == category }
+            .filter { $0.category == category && !$0.excludeFromBudget }
             .reduce(0) { $0 + $1.amountCents }
         return category.limit(income: incomeTotal(in: household, month: month))
             + carry(for: category, before: month) - spent
@@ -369,16 +381,18 @@ enum BudgetStore {
 
     @discardableResult
     static func addIncome(amountCents: Int64, source: String?, date: Date = .now,
-                          household: Household) throws -> Income {
+                          household: Household, spender: String? = nil, externalID: String? = nil,
+                          save shouldSave: Bool = true) throws -> Income {
         let income = insert(Income.self, near: household, in: context)
         income.id = UUID()
         income.amountCents = amountCents
         income.source = source?.trimmingCharacters(in: .whitespaces).nilIfEmpty
         income.date = date
         income.createdAt = .now
-        income.spenderName = AppConfig.spenderName.nilIfEmpty ?? "Someone"
+        income.spenderName = spender?.nilIfEmpty ?? AppConfig.spenderName.nilIfEmpty ?? "Someone"
+        income.externalID = externalID
         income.household = household
-        try save()
+        if shouldSave { try save() }
         return income
     }
 
@@ -423,7 +437,7 @@ enum BudgetStore {
     static func givingTotal(in household: Household, year: Date = .now) -> Int64 {
         guard let interval = Calendar.current.dateInterval(of: .year, for: year) else { return 0 }
         let request = Expense.request()
-        request.predicate = NSPredicate(format: "household == %@ AND category.isGiving == YES AND date >= %@ AND date < %@",
+        request.predicate = NSPredicate(format: "household == %@ AND category.isGiving == YES AND excludeFromBudget == NO AND date >= %@ AND date < %@",
                                         household, interval.start as NSDate, interval.end as NSDate)
         return ((try? context.fetch(request)) ?? []).reduce(0) { $0 + $1.amountCents }
     }
@@ -451,6 +465,7 @@ enum BudgetStore {
             copy.spenderName = expense.spenderName
             copy.source = expense.source
             copy.splitGroupID = group
+            copy.paymentCard = expense.paymentCard
             copy.household = household
         }
         try save()

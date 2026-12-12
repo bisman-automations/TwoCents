@@ -6,6 +6,8 @@ import CoreData
 final class AppRouter: ObservableObject {
     static let shared = AppRouter()
     @Published var showAddExpense = false
+    /// The selected tab, so links (twocents://tab/reports) can switch tabs.
+    @Published var tab: AppTab = .budget
     /// Category to preselect when a widget opens Add Expense for one category.
     var addCategoryID: UUID?
     private var observer: NSObjectProtocol?
@@ -26,12 +28,20 @@ final class AppRouter: ObservableObject {
     func handle(_ url: URL) {
         if url.isFileURL {
             ImportCoordinator.shared.open(url)
+        } else if url.scheme == "twocents", url.host == "tab",
+                  let tab = AppTab(rawValue: url.lastPathComponent) {
+            // Custom product page deep links, e.g. twocents://tab/reports
+            self.tab = tab
         } else if url.scheme == "twocents", url.host == "add" {
             addCategoryID = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "category" }?.value.flatMap(UUID.init(uuidString:))
             showAddExpense = true
         }
     }
+}
+
+enum AppTab: String, Hashable {
+    case budget, activity, people, reports, settings
 }
 
 struct RootView: View {
@@ -103,20 +113,20 @@ struct MainTabView: View {
     @ObservedObject private var router = AppRouter.shared
 
     var body: some View {
-        TabView {
-            Tab("Budget", systemImage: "chart.pie.fill") {
+        TabView(selection: $router.tab) {
+            Tab("Budget", systemImage: "chart.pie.fill", value: AppTab.budget) {
                 BudgetView(household: household, showingAdd: $showingAdd)
             }
-            Tab("Activity", systemImage: "list.bullet.rectangle") {
+            Tab("Activity", systemImage: "list.bullet.rectangle", value: AppTab.activity) {
                 ActivityView(household: household, showingAdd: $showingAdd)
             }
-            Tab("People", systemImage: "person.2.fill") {
+            Tab("People", systemImage: "person.2.fill", value: AppTab.people) {
                 PeopleView(household: household)
             }
-            Tab("Reports", systemImage: "chart.bar.xaxis") {
+            Tab("Reports", systemImage: "chart.bar.xaxis", value: AppTab.reports) {
                 NavigationStack { ReportsView(household: household) }
             }
-            Tab("Settings", systemImage: "gearshape.fill") {
+            Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) {
                 SettingsView(household: household)
             }
         }
@@ -128,6 +138,12 @@ struct MainTabView: View {
             if show { showingAdd = true; router.showAddExpense = false }
         }
         .task {
+            if ScreenshotMode.scene == "import",
+               let result = try? TransactionImporter.parse(ScreenshotMode.demoImportCSV) {
+                ImportCoordinator.shared.pending = .init(result: result, fileName: "Apple Card")
+                return
+            }
+            if ScreenshotMode.isActive { return }
             await BudgetNotifier.requestAuthorizationIfNeeded()
             await AppleCardImporter.checkInBackground()
         }

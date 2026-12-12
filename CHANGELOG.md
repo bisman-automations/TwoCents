@@ -2,6 +2,17 @@
 
 All notable changes to Two Cents are documented here.
 
+## [1.3.0] - Unreleased
+
+### Added
+- **iPad**: Two Cents runs on iPad, with a sidebar, every orientation, Split View and Stage Manager, an extra-large Home Screen widget, and the Messages app on iPad. One purchase covers iPhone, iPad, Mac and Apple Watch.
+- **Which card**: every expense can say what it was paid with. Imports fill it in: Apple Card files and Apple Card/Apple Cash purchases are labeled automatically, bank files with a card or account column show the last four digits, and you can name a card ("Chase Freedom") in the import preview and Two Cents remembers it. Add or change it on any expense, filter Activity by card, and see totals by card in Reports and the CSV export.
+- **Apple Pay purchases logged by the Wallet automation record their card** (from Card or Pass) as Paid With, and use the transaction's Name when there's no merchant. Add Name to the automation's Log Wallet Transaction action to use it. Settings → Siri, Shortcuts & Apple Wallet now links to a ready-made Log Wallet Transaction shortcut.
+- **Money in from imports**: imports no longer drop credits. Paychecks and deposits can come in as income (for Left to Assign), returns as refunds that give money back to their category, card payments are labeled Card Payment and not added (they pay for purchases already in the budget), and transfers are skipped. You choose for each one in the import preview. Expenses can also be marked as a refund by hand.
+- **Leave an expense out of the budget**: keep it in Activity for your records without counting it toward any totals (a reimbursed work expense, say). Switch it in the expense, or swipe right in Activity (right-click on the Mac).
+- Links like `twocents://tab/reports` open a specific tab (used by the App Store's custom product pages).
+- **iPhone Duo**: fills the inner display when unfolded and moves back to the outer display when folded. Lists keep a comfortable reading width on wide screens.
+
 ## [1.2.0] - Unreleased
 
 ### Added
@@ -49,6 +60,7 @@ First release.
 - Activity feed with editing and deletion, and an editor for categories and limits
 - App icon and iMessage icon: linked wedding rings beneath a crucifix, in Marian blue and gold
 
+[1.3.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.3.0
 [1.2.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.2.0
 [1.1.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.1.0
 [1.0.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.0.0

@@ -96,6 +96,7 @@ struct SettingsView: View {
                 }
                 #endif
             }
+            .readableContentWidth()
             .navigationTitle("Settings")
             .onAppear {
                 budgetName = household.displayName
@@ -459,6 +460,10 @@ struct CategoryEditorView: View {
 }
 
 struct AutomationGuideView: View {
+    /// A shared shortcut with one action, Log Wallet Transaction, reading the transaction
+    /// from Shortcut Input. Apple doesn't allow sharing automations themselves.
+    static let shortcutURL = URL(string: "https://www.icloud.com/shortcuts/05c7b5dda1ca43bab69aba12426843d8")!
+
     var body: some View {
         List {
             Section("Siri") {
@@ -466,14 +471,24 @@ struct AutomationGuideView: View {
                 Text("Ask “How much is left in Two Cents?” for what's left this month.")
             }
             Section {
-                step(1, "Open the Shortcuts app → Automation → New Automation → Transaction.")
-                step(2, "Choose the cards to watch, leave “When I Tap” selected, then pick Run Immediately.")
-                step(3, "Create a new shortcut and add the “Log Wallet Transaction” action from Two Cents.")
-                step(4, "Set Amount to the Shortcut Input's Amount, Merchant to Merchant, and Card to Card or Pass.")
+                Link(destination: Self.shortcutURL) {
+                    Label("Get the Log Wallet Transaction Shortcut", systemImage: "square.and.arrow.down")
+                }
+                step(1, "Tap the link above and choose Add Shortcut.")
+                step(2, "In Shortcuts, open Automation → New Automation → Transaction.")
+                step(3, "Choose the cards to watch, leave “When I Tap” selected, then pick Run Immediately.")
+                step(4, "Add the “Run Shortcut” action, choose Log Wallet Transaction, and set its input to Shortcut Input.")
             } header: {
                 Text("Apple Wallet: automatic logging")
             } footer: {
-                Text("Every Apple Pay tap is logged on its own. Two Cents learns which category each merchant belongs to whenever you pick one, so the next purchase there lands in the right category.")
+                Text("Every Apple Pay tap is logged on its own, with the card it was paid with. Two Cents learns which category each merchant belongs to whenever you pick one, so the next purchase there lands in the right category.")
+            }
+            Section {
+                step(1, "In Shortcuts, open Automation → New Automation → Transaction, set it up as above and pick Run Immediately.")
+                step(2, "Add the “Log Wallet Transaction” action from Two Cents.")
+                step(3, "Set Amount, Merchant, Card or Pass and Name to the Shortcut Input's matching values.")
+            } header: {
+                Text("Or set it up without the shortcut")
             }
         }
         .navigationTitle("Automation")

@@ -105,6 +105,11 @@ final class Expense: NSManagedObject, Identifiable {
     @NSManaged var receiptImage: Data?
     /// Parts of one purchase split across categories share this ID.
     @NSManaged var splitGroupID: UUID?
+    /// The card or account it was paid with ("Apple Card", "Chase ••1234"). Never a full
+    /// card number: imports keep only the last four digits.
+    @NSManaged var paymentCard: String?
+    /// Kept for the record but left out of every total (a reimbursed work expense, say).
+    @NSManaged var excludeFromBudget: Bool
     @NSManaged var category: BudgetCategory?
     @NSManaged var household: Household?
 
@@ -173,6 +178,8 @@ final class Income: NSManagedObject, Identifiable {
     @NSManaged var date: Date?
     @NSManaged var createdAt: Date?
     @NSManaged var spenderName: String?
+    /// Set for imported income ("csvin:<hash>", "fk:<id>") so importing twice doesn't double it.
+    @NSManaged var externalID: String?
     @NSManaged var household: Household?
 
     static func request() -> NSFetchRequest<Income> { NSFetchRequest(entityName: "Income") }
@@ -259,13 +266,15 @@ enum BudgetModel {
     /// The current model. One instance per process: loading a second copy that maps to
     /// the same classes makes Core Data warn that several entities claim the class.
     static let shared: NSManagedObjectModel = locked(make(version: currentVersion))
-    static let currentVersion = 3
+    static let currentVersion = 4
 
     /// The 1.0 model, kept so stores created by 1.0 can be migrated. It isn't mapped to
     /// the model classes, so it doesn't clash with `shared`.
     static let v1: NSManagedObjectModel = locked(make(version: 1))
     /// The 1.1 model, kept so stores created by 1.1 can be migrated.
     static let v2: NSManagedObjectModel = locked(make(version: 2))
+    /// The 1.2 model.
+    static let v3: NSManagedObjectModel = locked(make(version: 3))
 
     /// A model becomes immutable once a coordinator uses it. Staged migration reads each
     /// model's version checksum, which Core Data refuses to compute for an editable model.
@@ -279,6 +288,7 @@ enum BudgetModel {
     /// - 2 (app 1.1): BudgetCategory.rolloverEnabled, Expense.externalID, RecurringBill
     /// - 3 (app 1.2): Income, Goal, GoalContribution; BudgetCategory.incomePercent/isGiving;
     ///   Expense.tags/receiptImage/splitGroupID
+    /// - 4 (app 1.3): Expense.paymentCard/excludeFromBudget, Income.externalID
     ///
     /// Every change must stay CloudKit-compatible (optional or defaulted attributes,
     /// optional relationships with inverses) and lightweight-migratable (add, don't
@@ -467,6 +477,16 @@ enum BudgetModel {
                 gcHousehold, gcGoal,
             ]
             entities.append(contentsOf: [income, goal, contribution])
+            if version >= 4 {
+                income.properties.append(attribute("externalID", .stringAttributeType))
+            }
+        }
+
+        if version >= 4 {
+            expenseProps.append(contentsOf: [
+                attribute("paymentCard", .stringAttributeType),
+                attribute("excludeFromBudget", .booleanAttributeType, default: false),
+            ])
         }
 
         household.properties = householdProps

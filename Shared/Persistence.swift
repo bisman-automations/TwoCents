@@ -142,11 +142,13 @@ final class PersistenceController: @unchecked Sendable {
         func reference(_ model: NSManagedObjectModel) -> NSManagedObjectModelReference {
             NSManagedObjectModelReference(model: model, versionChecksum: model.versionChecksum)
         }
-        let v1 = reference(BudgetModel.v1), v2 = reference(BudgetModel.v2), v3 = reference(BudgetModel.shared)
+        let v1 = reference(BudgetModel.v1), v2 = reference(BudgetModel.v2)
+        let v3 = reference(BudgetModel.v3), v4 = reference(BudgetModel.shared)
         // Each stage only adds entities and attributes, so no custom handlers are needed.
         return NSStagedMigrationManager([
             NSCustomMigrationStage(migratingFrom: v1, to: v2),
             NSCustomMigrationStage(migratingFrom: v2, to: v3),
+            NSCustomMigrationStage(migratingFrom: v3, to: v4),
         ])
     }
 
@@ -345,7 +347,19 @@ final class PersistenceController: @unchecked Sendable {
     /// deploy the schema to Production in the CloudKit Console before shipping.
     @MainActor
     func initializeCloudKitSchema() async throws {
-        try container.initializeCloudKitSchema(options: [])
+        // This call blocks until CloudKit answers, which can take a while. Run it off the
+        // main thread so iOS doesn't kill the app as unresponsive (signal 9) during launch.
+        nonisolated(unsafe) let container = self.container
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    try container.initializeCloudKitSchema(options: [])
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
 
         // Save a temporary share so cloudkit.share exists in the Development schema,
         // then delete its zone and the temporary household again.

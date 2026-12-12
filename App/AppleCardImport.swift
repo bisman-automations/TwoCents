@@ -37,15 +37,28 @@ enum AppleCardImporter {
         let query = TransactionQuery(sortDescriptors: [SortDescriptor(\.transactionDate, order: .reverse)],
                                      predicate: predicate, limit: 500, offset: nil)
         let transactions = try await store.transactions(query: query)
+        // "Apple Card", "Apple Cash", "Savings": which account each purchase came from.
+        let accounts = (try? await store.accounts(query: AccountQuery(sortDescriptors: [], predicate: nil, limit: nil, offset: nil))) ?? []
+        let accountNames = Dictionary(accounts.map { ($0.id, $0.displayName) }, uniquingKeysWith: { a, _ in a })
 
         var imported: [ImportedTransaction] = []
         var skipped = 0
         for t in transactions {
-            // Purchases only: payments, refunds and cash back are credits.
-            guard t.creditDebitIndicator == .debit, t.status != .rejected else { skipped += 1; continue }
-            let cents = Money.cents(from: t.transactionAmount.amount)
+            guard t.status != .rejected else { skipped += 1; continue }
+            let cents = Money.cents(from: abs(t.transactionAmount.amount))
             guard cents > 0 else { skipped += 1; continue }
             let description = t.transactionDescription
+            // Credits are money coming in: returns, card payments, Daily Cash, deposits.
+            var moneyIn: MoneyInKind?
+            if t.creditDebitIndicator == .credit {
+                switch t.transactionType {
+                case .refund: moneyIn = .refund
+                case .deposit, .interest, .dividend: moneyIn = .income
+                case .billPayment, .loan: moneyIn = .cardPayment
+                case .transfer: moneyIn = .skip
+                default: moneyIn = MoneyInKind.guess(description, isCardAccount: true)
+                }
+            }
             imported.append(ImportedTransaction(
                 id: "fk:\(t.id.uuidString)",
                 date: t.transactionDate,
@@ -54,7 +67,9 @@ enum AppleCardImporter {
                 amountCents: cents,
                 sourceCategory: nil,
                 type: nil,
-                purchasedBy: nil))
+                purchasedBy: nil,
+                card: accountNames[t.accountID] ?? "Apple Card",
+                moneyIn: moneyIn))
         }
         return ImportParseResult(transactions: imported, skipped: skipped, formatName: "Apple Card")
     }

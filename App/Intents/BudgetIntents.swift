@@ -145,13 +145,20 @@ struct LogWalletTransactionIntent: AppIntent {
     var amount: Double
 
     @Parameter(title: "Merchant")
-    var merchant: String
+    var merchant: String?
 
     @Parameter(title: "Card or Pass")
     var card: String?
 
+    /// The transaction's name in Wallet. Used when there's no merchant (Apple Cash, say).
+    @Parameter(title: "Name")
+    var name: String?
+
     static var parameterSummary: some ParameterSummary {
-        Summary("Log \(\.$amount) at \(\.$merchant)") { \.$card }
+        Summary("Log \(\.$amount) at \(\.$merchant)") {
+            \.$card
+            \.$name
+        }
     }
 
     init() {}
@@ -162,14 +169,17 @@ struct LogWalletTransactionIntent: AppIntent {
         let cents = Money.cents(from: abs(amount))
         guard cents > 0 else { throw BudgetIntentError.invalidAmount }
 
+        let merchant = merchant?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+            ?? name?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+            ?? "Wallet purchase"
         if BudgetStore.hasRecentDuplicate(amountCents: cents, merchant: merchant) {
             return .result(dialog: "Already logged.")
         }
         let category = BudgetStore.suggestedCategory(forMerchant: merchant, in: household)
             ?? BudgetStore.fallbackCategory(in: household)
         try BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
-                                   note: card.map { "Paid with \($0)" }, source: .wallet,
-                                   household: household)
+                                   note: nil, source: .wallet, household: household,
+                                   card: card?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty)
         return .result(dialog: "Logged \(Money.format(cents)) at \(merchant) to \(category.displayName).")
     }
 }

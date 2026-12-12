@@ -18,11 +18,15 @@ struct ExpenseEditorView: View {
     @State private var receipt: Data?
     @State private var splitting = false
     @State private var knownTags: [String] = []
+    @State private var card = ""
+    @State private var isRefund = false
+    @State private var leaveOut = false
+    @State private var knownCards: [String] = []
     @FocusState private var amountFocused: Bool
 
     private var categories: [BudgetCategory] { BudgetStore.categories(in: household) }
     private var canEdit: Bool { expense.map { PersistenceController.shared.canEdit($0) } ?? true }
-    private var cents: Int64? { Money.cents(from: amountText) }
+    private var cents: Int64? { Money.cents(from: amountText).map { isRefund ? -$0 : $0 } }
 
     var body: some View {
         NavigationStack {
@@ -33,6 +37,9 @@ struct ExpenseEditorView: View {
                         .font(.system(size: 44, weight: .bold, design: .rounded))
                         .multilineTextAlignment(.center)
                         .focused($amountFocused)
+                    Toggle("Refund or return", isOn: $isRefund)
+                } footer: {
+                    if isRefund { Text("A refund gives the money back to its category.") }
                 }
                 Section("Category") {
                     CategoryGrid(categories: categories, selection: $categoryID) {
@@ -49,6 +56,24 @@ struct ExpenseEditorView: View {
                         }
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                     TextField("Note", text: $note, axis: .vertical)
+                }
+                Section("Paid With") {
+                    TextField("Card (optional)", text: $card)
+                    let suggestions = knownCards.filter { $0 != card }
+                    if !suggestions.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(suggestions.prefix(6), id: \.self) { name in
+                                    Button(name) { card = name }.buttonStyle(.bordered).font(.caption)
+                                }
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Toggle("Leave out of budget", isOn: $leaveOut)
+                } footer: {
+                    Text("It stays in Activity but doesn't count toward any totals. Good for a work expense you'll be reimbursed for.")
                 }
                 Section("Tags") {
                     TagEditor(tags: $tags, suggestions: knownTags)
@@ -111,6 +136,7 @@ struct ExpenseEditorView: View {
 
     private func load() {
         knownTags = BudgetStore.knownTags(in: household)
+        knownCards = BudgetStore.knownCards(in: household)
         guard let expense else {
             if let initialCategoryID {
                 categoryID = initialCategoryID
@@ -119,13 +145,16 @@ struct ExpenseEditorView: View {
             amountFocused = true
             return
         }
-        amountText = Money.plain(expense.amountCents)
+        amountText = Money.plain(abs(expense.amountCents))
+        isRefund = expense.amountCents < 0
         merchant = expense.merchant ?? ""
         note = expense.note ?? ""
         date = expense.date ?? .now
         categoryID = expense.category?.id
         tags = expense.tagList
         receipt = expense.receiptImage
+        card = expense.paymentCard ?? ""
+        leaveOut = expense.excludeFromBudget
         userPickedCategory = true
     }
 
@@ -135,13 +164,20 @@ struct ExpenseEditorView: View {
         do {
             if let expense {
                 expense.receiptImage = receipt
+                expense.paymentCard = card.trimmingCharacters(in: .whitespaces).nilIfEmpty
+                expense.excludeFromBudget = leaveOut
                 try BudgetStore.update(expense, amountCents: cents, category: category,
                                        merchant: merchant, note: note, date: date,
                                        tags: tags.joined(separator: ","))
             } else {
-                try BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
-                                           note: note, date: date, source: .app, household: household,
-                                           tags: tags.joined(separator: ","), receipt: receipt)
+                let added = try BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
+                                                       note: note, date: date, source: .app, household: household,
+                                                       tags: tags.joined(separator: ","), receipt: receipt, card: card,
+                                                       save: !leaveOut)
+                if leaveOut {
+                    added.excludeFromBudget = true
+                    try BudgetStore.save()
+                }
             }
             dismiss()
         } catch {
