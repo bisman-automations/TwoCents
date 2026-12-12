@@ -120,6 +120,9 @@ struct ImportPreviewView: View {
     private func commit() {
         do {
             importedCount = try ImportMatcher.commit(candidates, to: household)
+            #if os(iOS)
+            if pending.result.formatName == "Apple Card" { AppleCardImporter.markImported() }
+            #endif
         } catch {
             errorMessage = PersistenceController.describe(error)
         }

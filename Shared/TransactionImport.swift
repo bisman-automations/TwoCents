@@ -313,7 +313,8 @@ enum ImportMatcher {
             let t = candidate.transaction
             let category = candidate.categoryID.flatMap { categoriesByID[$0] } ?? fallback
             try BudgetStore.addExpense(amountCents: t.amountCents, category: category, merchant: t.merchant,
-                                       note: nil, date: t.date, source: .imported, household: household,
+                                       note: nil, date: t.date, source: t.id.hasPrefix("fk:") ? .financeKit : .imported,
+                                       household: household,
                                        spender: candidate.spender, externalID: t.id, save: false)
             if let source = t.sourceCategory?.lowercased(), source != "other" {
                 BudgetStore.learn(merchant: "cardcategory " + source, category: category, household: household)

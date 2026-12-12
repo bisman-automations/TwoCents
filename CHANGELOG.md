@@ -2,6 +2,19 @@
 
 All notable changes to Two Cents are documented here.
 
+## [1.2.0] - Unreleased
+
+### Added
+- **Savings goals**: save up for Christmas, a vacation or car repairs. Set a goal amount, how much to set aside each month and an optional date; add or take out money and see the history. Goals show on the Budget tab, and on the Mac in the sidebar.
+- **Income and "left to assign"**: log paychecks and see how much income hasn't been given a job yet, after category limits and goals.
+- **Giving and tithing**: mark a category as giving, and set any category's limit as a percentage of income (10% for a tithe). Reports shows the year's giving total.
+- **Reports**: a year view with spending by month (and income, if you log it), totals by category with month-over-month change, and export to CSV or PDF. A new tab on iPhone, and in the Mac sidebar.
+- **Receipts, splits, notes and tags**: attach a photo of the receipt, split one purchase across several categories, and tag expenses (#vacation, #christmas).
+- **Search and filters** on Activity: search merchant, note, person or #tag, and filter by category, person, tag or receipts.
+- **More widgets**: a Category widget (Home Screen and Lock Screen), a Quick Log widget that opens Add Expense with a category already picked, an inline Lock Screen size, and a bigger number in StandBy.
+- **About** page in Settings: the version and build, help, what's new, report a problem (with the version filled in), rate the app, tell a friend, and the privacy policy.
+- **Apple Card import with FinanceKit** (when Apple enables it for Two Cents): read Apple Card, Apple Cash and Savings purchases straight from Wallet, with no CSV to export, and review them before they're added.
+
 ## [1.1.0] - Unreleased
 
 ### Added
@@ -36,5 +49,6 @@ First release.
 - Activity feed with editing and deletion, and an editor for categories and limits
 - App icon and iMessage icon: linked wedding rings beneath a crucifix, in Marian blue and gold
 
+[1.2.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.2.0
 [1.1.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.1.0
 [1.0.0]: https://github.com/BisMan-Catholic/TwoCents/releases/tag/v1.0.0

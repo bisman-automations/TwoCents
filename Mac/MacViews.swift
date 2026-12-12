@@ -2,6 +2,7 @@ import SwiftUI
 import CoreData
 import Charts
 import UniformTypeIdentifiers
+import AppKit
 
 // MARK: - Root
 
@@ -94,13 +95,17 @@ private struct MacWelcome: View {
 // MARK: - Main window
 
 private enum MacSection: String, CaseIterable, Identifiable {
-    case budget = "Budget", activity = "Activity", people = "People", bills = "Recurring Bills", categories = "Categories"
+    case budget = "Budget", activity = "Activity", people = "People", income = "Income", goals = "Goals",
+         reports = "Reports", bills = "Recurring Bills", categories = "Categories"
     var id: String { rawValue }
     var icon: String {
         switch self {
         case .budget: "chart.pie.fill"
         case .activity: "list.bullet.rectangle"
         case .people: "person.2.fill"
+        case .income: "banknote"
+        case .goals: "target"
+        case .reports: "chart.bar.xaxis"
         case .bills: "repeat"
         case .categories: "square.grid.2x2"
         }
@@ -132,6 +137,9 @@ private struct MacMainView: View {
             case .budget: MacBudgetView(household: household, month: $month)
             case .activity: MacActivityView(household: household)
             case .people: MacPeopleView(household: household, month: $month)
+            case .income: NavigationStack { IncomeListView(household: household, month: month) }
+            case .goals: NavigationStack { MacGoalsView(household: household) }
+            case .reports: NavigationStack { ReportsView(household: household) }
             case .bills: MacBillsView(household: household)
             case .categories: MacCategoriesView(household: household)
             }
@@ -143,6 +151,25 @@ private struct MacMainView: View {
             }
         }
         .sheet(isPresented: $router.showAddExpense) { MacExpenseEditor(household: household, expense: nil) }
+    }
+}
+
+private struct MacGoalsView: View {
+    let household: Household
+    @FetchRequest private var goals: FetchedResults<Goal>
+    @FetchRequest private var contributions: FetchedResults<GoalContribution>
+
+    init(household: Household) {
+        self.household = household
+        _goals = FetchRequest(sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)],
+                              predicate: NSPredicate(format: "household == %@ AND isArchived == NO", household))
+        _contributions = FetchRequest(sortDescriptors: [], predicate: NSPredicate(format: "household == %@", household))
+    }
+
+    var body: some View {
+        let _ = contributions.count
+        List { GoalsSection(household: household, goals: Array(goals)) }
+            .navigationTitle("Goals")
     }
 }
 
@@ -278,7 +305,7 @@ private struct MacActivityView: View {
     @FetchRequest private var expenses: FetchedResults<Expense>
     @State private var selection = Set<Expense.ID>()
     @State private var editing: Expense?
-    @State private var search = ""
+    @State private var filter = ActivityFilter()
 
     init(household: Household) {
         self.household = household
@@ -286,14 +313,7 @@ private struct MacActivityView: View {
                                  predicate: NSPredicate(format: "household == %@", household))
     }
 
-    private var filtered: [Expense] {
-        guard !search.isEmpty else { return Array(expenses) }
-        return expenses.filter {
-            ($0.merchant ?? "").localizedCaseInsensitiveContains(search)
-                || ($0.category?.displayName ?? "").localizedCaseInsensitiveContains(search)
-                || ($0.spenderName ?? "").localizedCaseInsensitiveContains(search)
-        }
-    }
+    private var filtered: [Expense] { expenses.filter(filter.matches) }
 
     var body: some View {
         Table(filtered, selection: $selection) {
@@ -302,6 +322,14 @@ private struct MacActivityView: View {
             TableColumn("Merchant") { Text($0.title) }
             TableColumn("Category") { e in Text(e.category.map { "\($0.displayEmoji) \($0.displayName)" } ?? "—") }
             TableColumn("Who") { Text($0.spenderName ?? "") }.width(min: 70, ideal: 90)
+            TableColumn("Tags") { e in
+                HStack(spacing: 4) {
+                    if e.receiptImage != nil { Image(systemName: "doc.text.image").help("Has receipt") }
+                    if e.splitGroupID != nil { Image(systemName: "square.split.2x1").help("Split purchase") }
+                    Text(e.tagList.map { "#\($0)" }.joined(separator: " ")).foregroundStyle(.tint)
+                }
+            }
+            .width(min: 70, ideal: 120)
             TableColumn("Source") { Label($0.expenseSource.label, systemImage: $0.expenseSource.systemImage) }
                 .width(min: 80, ideal: 100)
             TableColumn("Amount") { Text(Money.format($0.amountCents)).monospacedDigit() }
@@ -319,7 +347,23 @@ private struct MacActivityView: View {
         } primaryAction: { ids in
             editing = filtered.first { ids.contains($0.id) }
         }
-        .searchable(text: $search, prompt: "Search merchant, category or person")
+        .searchable(text: $filter.text, prompt: "Merchant, note, #tag, person")
+        .toolbar {
+            Toggle(isOn: $filter.receiptsOnly) { Label("With Receipt", systemImage: "doc.text.image") }
+                .help("Show only expenses with a receipt")
+        }
+        .safeAreaInset(edge: .bottom) {
+            if filter.isActive {
+                HStack {
+                    Text("\(filtered.count) match\(filtered.count == 1 ? "" : "es")")
+                    Spacer()
+                    Text(Money.format(filtered.reduce(0) { $0 + $1.amountCents })).monospacedDigit()
+                }
+                .font(.callout.weight(.medium))
+                .padding(10)
+                .background(.bar)
+            }
+        }
         .navigationTitle("Activity")
         .sheet(item: $editing) { MacExpenseEditor(household: household, expense: $0) }
     }
@@ -537,6 +581,9 @@ struct MacExpenseEditor: View {
     @State private var note = ""
     @State private var date = Date.now
     @State private var categoryID: UUID?
+    @State private var tags = ""
+    @State private var receipt: Data?
+    @State private var pickingReceipt = false
 
     var body: some View {
         Form {
@@ -554,6 +601,24 @@ struct MacExpenseEditor: View {
                 }
             DatePicker("Date", selection: $date, displayedComponents: .date)
             TextField("Note", text: $note)
+            TextField("Tags", text: $tags, prompt: Text("vacation, christmas"))
+            LabeledContent("Receipt") {
+                HStack {
+                    if let receipt, let image = NSImage(data: receipt) {
+                        Image(nsImage: image).resizable().scaledToFit().frame(height: 80)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        Button("Remove", role: .destructive) { self.receipt = nil }
+                    } else {
+                        Button("Attach…") { pickingReceipt = true }
+                    }
+                }
+            }
+            .fileImporter(isPresented: $pickingReceipt, allowedContentTypes: [.image]) { result in
+                guard case .success(let url) = result else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let image = NSImage(contentsOf: url) { receipt = MacReceipt.compress(image) }
+            }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -566,6 +631,7 @@ struct MacExpenseEditor: View {
             guard let expense else { return }
             amount = Money.plain(expense.amountCents); merchant = expense.merchant ?? ""
             note = expense.note ?? ""; date = expense.date ?? .now; categoryID = expense.category?.id
+            tags = expense.tagList.joined(separator: ", "); receipt = expense.receiptImage
         }
     }
 
@@ -573,11 +639,31 @@ struct MacExpenseEditor: View {
         guard let cents = Money.cents(from: amount) else { return }
         let category = household.activeCategories.first { $0.id == categoryID }
         if let expense {
-            try? BudgetStore.update(expense, amountCents: cents, category: category, merchant: merchant, note: note, date: date)
+            expense.receiptImage = receipt
+            try? BudgetStore.update(expense, amountCents: cents, category: category, merchant: merchant,
+                                    note: note, date: date, tags: tags)
         } else {
             _ = try? BudgetStore.addExpense(amountCents: cents, category: category, merchant: merchant,
-                                            note: note, date: date, source: .app, household: household)
+                                            note: note, date: date, source: .app, household: household,
+                                            tags: tags, receipt: receipt)
         }
         dismiss()
+    }
+}
+
+enum MacReceipt {
+    /// At most 1600 pixels on the longest side, JPEG, so receipts stay small in iCloud.
+    static func compress(_ image: NSImage) -> Data? {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let longest = CGFloat(max(cg.width, cg.height))
+        let scale = min(1, 1600 / max(longest, 1))
+        let width = Int(CGFloat(cg.width) * scale), height = Int(CGFloat(cg.height) * scale)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let resized = context.makeImage() else { return nil }
+        return NSBitmapImageRep(cgImage: resized).representation(using: .jpeg, properties: [.compressionFactor: 0.6])
     }
 }

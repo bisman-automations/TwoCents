@@ -20,5 +20,8 @@ jobs:
       targets: |
         TwoCents iOS
         TwoCentsMac macOS
+      # FINANCEKIT compiles the Apple Card import, which release builds leave out
+      # until Apple grants the FinanceKit entitlement (see docs/RELEASING.md).
+      build-settings: SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) FINANCEKIT'
       test: true
       test-only: TwoCentsTests

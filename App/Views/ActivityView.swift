@@ -6,6 +6,7 @@ struct ActivityView: View {
     @Binding var showingAdd: Bool
     @FetchRequest private var expenses: FetchedResults<Expense>
     @State private var editing: Expense?
+    @State private var filter = ActivityFilter()
 
     init(household: Household, showingAdd: Binding<Bool>) {
         self.household = household
@@ -18,8 +19,10 @@ struct ActivityView: View {
         )
     }
 
+    private var filtered: [Expense] { expenses.filter(filter.matches) }
+
     private var days: [(day: Date, items: [Expense])] {
-        let grouped = Dictionary(grouping: expenses) { Calendar.current.startOfDay(for: $0.date ?? .distantPast) }
+        let grouped = Dictionary(grouping: filtered) { Calendar.current.startOfDay(for: $0.date ?? .distantPast) }
         return grouped.keys.sorted(by: >).map { ($0, grouped[$0] ?? []) }
     }
 
@@ -33,6 +36,19 @@ struct ActivityView: View {
     var body: some View {
         NavigationStack {
             List {
+                if filter.isActive {
+                    Section {
+                        HStack {
+                            Text("\(filtered.count) match\(filtered.count == 1 ? "" : "es")")
+                            Spacer()
+                            Text(Money.format(filtered.reduce(0) { $0 + $1.amountCents })).monospacedDigit()
+                        }
+                        .font(.subheadline.weight(.medium))
+                    }
+                }
+                if filter.isActive && filtered.isEmpty && !expenses.isEmpty {
+                    ContentUnavailableView.search(text: filter.text)
+                }
                 if expenses.isEmpty {
                     ContentUnavailableView {
                         Label("No expenses yet", systemImage: "tray")
@@ -66,9 +82,15 @@ struct ActivityView: View {
                 }
             }
             .navigationTitle("Activity")
+            .searchable(text: $filter.text, prompt: "Merchant, note, #tag, person")
             .toolbar {
-                Button { showingAdd = true } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("Add expense")
+                ToolbarItem(placement: .topBarLeading) {
+                    ActivityFilterMenu(filter: $filter, household: household)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showingAdd = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel("Add expense")
+                }
             }
             .sheet(item: $editing) { expense in
                 ExpenseEditorView(household: household, expense: expense)
@@ -97,6 +119,19 @@ struct ExpenseRow: View {
                 if let note = expense.note {
                     Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                if !expense.tagList.isEmpty || expense.receiptImage != nil || expense.splitGroupID != nil {
+                    HStack(spacing: 6) {
+                        if expense.receiptImage != nil {
+                            Image(systemName: "doc.text.image").accessibilityLabel("Has receipt")
+                        }
+                        if expense.splitGroupID != nil {
+                            Image(systemName: "square.split.2x1").accessibilityLabel("Split purchase")
+                        }
+                        Text(expense.tagList.map { "#\($0)" }.joined(separator: " ")).lineLimit(1)
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.tint)
+                }
             }
             Spacer()
             Text(Money.format(expense.amountCents))
@@ -104,5 +139,49 @@ struct ExpenseRow: View {
                 .monospacedDigit()
         }
         .contentShape(Rectangle())
+    }
+}
+
+struct ActivityFilterMenu: View {
+    @Binding var filter: ActivityFilter
+    let household: Household
+    @State private var people: [String] = []
+    @State private var tags: [String] = []
+
+    var body: some View {
+        Menu {
+            Picker("Category", selection: $filter.categoryID) {
+                Text("All Categories").tag(UUID?.none)
+                ForEach(household.activeCategories) { c in
+                    Text("\(c.displayEmoji) \(c.displayName)").tag(c.id)
+                }
+            }
+            if people.count > 1 {
+                Picker("Person", selection: $filter.person) {
+                    Text("Everyone").tag(String?.none)
+                    ForEach(people, id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+            }
+            if !tags.isEmpty {
+                Picker("Tag", selection: $filter.tag) {
+                    Text("Any Tag").tag(String?.none)
+                    ForEach(tags, id: \.self) { Text("#\($0)").tag(String?.some($0)) }
+                }
+            }
+            Toggle("With Receipt", isOn: $filter.receiptsOnly)
+            if filter.hasMenuFilters {
+                Button("Clear Filters", role: .destructive) {
+                    filter.categoryID = nil; filter.person = nil; filter.tag = nil; filter.receiptsOnly = false
+                }
+            }
+        } label: {
+            Image(systemName: filter.hasMenuFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+        }
+        .accessibilityLabel("Filter")
+        .onAppear {
+            tags = BudgetStore.knownTags(in: household)
+            let names = ((household.expenses as? Set<Expense>) ?? []).compactMap(\.spenderName)
+            people = Array(Set(names)).sorted()
+        }
     }
 }
