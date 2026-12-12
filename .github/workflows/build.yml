@@ -1,0 +1,27 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Wednesdays, to catch new Xcode and SDK releases on the runner.
+    - cron: "17 9 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: BisMan-Catholic/.github/.github/workflows/app-build.yml@main
+    with:
+      # The iPhone app (with the Apple Watch app, widgets and iMessage app inside) and the Mac app.
+      targets: |
+        TwoCents iOS
+        TwoCentsMac macOS
+      # FINANCEKIT compiles the Apple Card import, which release builds leave out
+      # until Apple grants the FinanceKit entitlement (see docs/RELEASING.md).
+      build-settings: SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) FINANCEKIT'
+      test: true
+      test-only: TwoCentsTests
