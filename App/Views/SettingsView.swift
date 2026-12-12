@@ -7,7 +7,8 @@ struct SettingsView: View {
     @ObservedObject var household: Household
     @AppStorage(AppConfig.spenderNameKey, store: AppConfig.sharedDefaults) private var spenderName = ""
     @State private var budgetName = ""
-    @State private var participants: [String] = []
+    @State private var people: [SharePerson] = []
+    @State private var removingPerson: SharePerson?
     @State private var isSharing = false
     @State private var errorMessage: String?
     @State private var confirmingRemoval = false
@@ -22,35 +23,39 @@ struct SettingsView: View {
                     TextField("Your name", text: $spenderName)
                 }
 
-                Section {
+                Section("Budget") {
                     TextField("Budget name", text: $budgetName)
                         .onSubmit { rename() }
                         .disabled(!persistence.canEdit(household))
-                    Button {
-                        Task { await presentSharing() }
-                    } label: {
-                        Label(isOwner ? "Invite Spouse" : "Manage Sharing", systemImage: "person.crop.circle.badge.plus")
-                    }
-                    .disabled(isSharing)
-                    if !participants.isEmpty {
-                        ForEach(participants, id: \.self) { Label($0, systemImage: "person.fill") }
-                    }
-                } header: {
-                    Text("Budget")
-                } footer: {
-                    Text(isOwner
-                         ? "Send the invite over Messages. Once your spouse opens it, you'll both see the same budget through iCloud."
-                         : "This budget was shared with you.")
                 }
 
-                Section("Budget") {
+                sharingSection
+
+                Section("Planning") {
                     NavigationLink("Categories & Limits") { CategoryListView(household: household) }
+                    NavigationLink("Recurring Bills") { RecurringBillsView(household: household) }
                     NavigationLink("Budgets") { BudgetsListView() }
                 }
 
                 Section("iCloud") {
                     NavigationLink { SyncStatusView() } label: {
                         Label("iCloud Sync", systemImage: "icloud")
+                    }
+                }
+
+                Section {
+                    ImportTransactionsButton()
+                } header: {
+                    Text("Import")
+                } footer: {
+                    Text("In Wallet, open Apple Card → Card Balance → Export Transactions, choose CSV, then share it to Two Cents. Most bank CSV exports work too.")
+                }
+
+                Section("Notifications") {
+                    ForEach(BudgetNotifier.Kind.allCases) { kind in
+                        Toggle(kind.title, isOn: Binding(
+                            get: { BudgetNotifier.isEnabled(kind) },
+                            set: { BudgetNotifier.setEnabled(kind, $0) }))
                     }
                 }
 
@@ -106,21 +111,79 @@ struct SettingsView: View {
         try? BudgetStore.save()
     }
 
-    private func loadParticipants() {
-        guard let share = persistence.existingShare(for: household) else { participants = []; return }
-        participants = share.participants.compactMap { participant in
-            let name = participant.userIdentity.nameComponents.map {
-                PersonNameComponentsFormatter.localizedString(from: $0, style: .default)
+    /// A budget is shared by exactly two people. The owner can invite one spouse; once
+    /// someone is invited or has joined, inviting is replaced by removing that person.
+    @ViewBuilder
+    private var sharingSection: some View {
+        let spouses = people.filter { !$0.isOwner }
+        Section {
+            if isOwner {
+                if spouses.isEmpty {
+                    Button {
+                        Task { await presentSharing() }
+                    } label: {
+                        Label("Invite Spouse", systemImage: "person.crop.circle.badge.plus")
+                    }
+                    .disabled(isSharing)
+                } else {
+                    ForEach(spouses) { person in
+                        HStack {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(person.name)
+                                    Text(person.statusText).font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: {
+                                Image(systemName: person.isPending ? "person.badge.clock" : "person.fill.checkmark")
+                            }
+                            Spacer()
+                            Button("Remove", role: .destructive) { removingPerson = person }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                }
+            } else if let owner = people.first(where: \.isOwner) {
+                Label("Shared by \(owner.name)", systemImage: "person.2.fill")
             }
-            let status: String
-            switch participant.acceptanceStatus {
-            case .accepted: status = ""
-            case .pending: status = " (invited)"
-            default: status = ""
+        } header: {
+            Text("Sharing")
+        } footer: {
+            if !isOwner {
+                Text("You can leave this budget at the bottom of Settings.")
+            } else if spouses.isEmpty {
+                Text("Invite one person, your spouse, over Messages. Once they open the invite, you'll both see the same budget through iCloud.")
+            } else if spouses.count > 1 {
+                Text("A budget is shared between two people. Remove anyone who shouldn't have access.")
+                    .foregroundStyle(.orange)
+            } else {
+                Text("A budget is shared between the two of you. To invite someone else, remove \(spouses[0].name) first.")
             }
-            let display = (name?.isEmpty == false ? name! : participant.userIdentity.lookupInfo?.emailAddress ?? "Participant")
-            return participant.role == .owner ? "\(display) (owner)" : display + status
         }
+        .confirmationDialog("Remove \(removingPerson?.name ?? "")?", isPresented: Binding(
+            get: { removingPerson != nil }, set: { if !$0 { removingPerson = nil } }
+        ), titleVisibility: .visible) {
+            Button("Remove", role: .destructive) {
+                guard let person = removingPerson else { return }
+                Task {
+                    do {
+                        try await persistence.removeParticipant(person.participant, from: household)
+                        loadParticipants()
+                    } catch {
+                        errorMessage = PersistenceController.describe(error)
+                    }
+                }
+            }
+        } message: {
+            Text("They'll lose access to this budget on their devices. Your data stays as it is.")
+        }
+    }
+
+    private func loadParticipants() {
+        guard let share = persistence.existingShare(for: household) else { people = []; return }
+        let me = share.currentUserParticipant
+        people = share.participants
+            .filter { $0.acceptanceStatus != .removed }
+            .map { SharePerson(participant: $0, isMe: $0 == me) }
     }
 
     @MainActor
@@ -231,6 +294,10 @@ struct CategoryListView: View {
                         HStack {
                             Text(category.displayEmoji)
                             Text(category.displayName).foregroundStyle(.primary)
+                            if category.rolloverEnabled {
+                                Image(systemName: "arrow.uturn.forward").font(.caption).foregroundStyle(.secondary)
+                                    .accessibilityLabel("Rolls over")
+                            }
                             Spacer()
                             Text(Money.format(category.monthlyLimitCents, showCents: false))
                                 .foregroundStyle(.secondary).monospacedDigit()
@@ -294,14 +361,22 @@ struct CategoryEditorView: View {
     @State private var name = ""
     @State private var emoji = ""
     @State private var limit = ""
+    @State private var rollover = false
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Emoji", text: $emoji)
-                    .onChange(of: emoji) { _, value in if value.count > 1 { emoji = String(value.suffix(1)) } }
-                TextField("Name", text: $name)
-                TextField("Monthly limit", text: $limit).keyboardType(.decimalPad)
+                Section {
+                    TextField("Emoji", text: $emoji)
+                        .onChange(of: emoji) { _, value in if value.count > 1 { emoji = String(value.suffix(1)) } }
+                    TextField("Name", text: $name)
+                    TextField("Monthly limit", text: $limit).keyboardType(.decimalPad)
+                }
+                Section {
+                    Toggle("Roll over unspent money", isOn: $rollover)
+                } footer: {
+                    Text("What's left at the end of the month is added to next month's limit, and overspending comes out of it. Good for things you save up for, like car repairs or Christmas.")
+                }
             }
             .navigationTitle(category == nil ? "New Category" : "Edit Category")
             .navigationBarTitleDisplayMode(.inline)
@@ -316,6 +391,7 @@ struct CategoryEditorView: View {
                     name = category.displayName
                     emoji = category.emoji ?? ""
                     limit = Money.plain(category.monthlyLimitCents)
+                    rollover = category.rolloverEnabled
                 }
             }
         }
@@ -327,10 +403,12 @@ struct CategoryEditorView: View {
             category.name = name
             category.emoji = emoji
             category.monthlyLimitCents = cents
+            category.rolloverEnabled = rollover
             try? BudgetStore.save()
-        } else {
-            _ = try? BudgetStore.addCategory(name: name, emoji: emoji.isEmpty ? "💵" : emoji,
-                                             limitCents: cents, to: household)
+        } else if let created = try? BudgetStore.addCategory(name: name, emoji: emoji.isEmpty ? "💵" : emoji,
+                                                             limitCents: cents, to: household) {
+            created.rolloverEnabled = rollover
+            try? BudgetStore.save()
         }
         BudgetShortcuts.updateAppShortcutParameters()
         dismiss()
@@ -375,145 +453,5 @@ struct MessagesGuideView: View {
             Text("Tap any bubble to see the latest numbers.")
         }
         .navigationTitle("Messages")
-    }
-}
-
-/// Shows the latest iCloud setup, import and export results, to explain sync or sharing problems.
-struct SyncStatusView: View {
-    @ObservedObject private var status = PersistenceController.shared.syncStatus
-    @State private var account = "Checking…"
-
-    var body: some View {
-        List {
-            Section("Account") {
-                LabeledContent("iCloud", value: account)
-            }
-            Section {
-                if status.sorted.isEmpty {
-                    Text("No sync activity yet. Keep the app open for a moment.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(status.sorted) { entry in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Image(systemName: entry.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(entry.succeeded ? .green : .orange)
-                            Text("\(entry.store) \(entry.type)").font(.body.weight(.medium))
-                            Spacer()
-                            Text(entry.date, style: .relative).font(.caption).foregroundStyle(.secondary)
-                        }
-                        if let error = entry.error {
-                            Text(error).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-            } header: {
-                Text("Recent activity")
-            } footer: {
-                Text("If sharing fails, take a screenshot of this screen. It shows what iCloud reported.")
-            }
-        }
-        .navigationTitle("iCloud Sync")
-        .task {
-            let status = try? await PersistenceController.shared.cloudKitContainer.accountStatus()
-            account = switch status {
-            case .available: "Signed in"
-            case .noAccount: "Not signed in"
-            case .restricted: "Restricted"
-            case .temporarilyUnavailable: "Temporarily unavailable"
-            default: "Unknown"
-            }
-        }
-    }
-}
-
-// MARK: - Budgets
-
-/// Every budget on this iPhone: yours, and any shared with you. Tap one to switch to it;
-/// swipe to delete one you own or leave one shared with you.
-struct BudgetsListView: View {
-    @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)])
-    private var households: FetchedResults<Household>
-    @AppStorage(AppConfig.selectedHouseholdKey, store: AppConfig.sharedDefaults) private var selected = ""
-    @State private var removing: Household?
-    @State private var errorMessage: String?
-
-    private var persistence: PersistenceController { .shared }
-
-    var body: some View {
-        let active = BudgetStore.preferredHousehold(from: Array(households))
-        List {
-            Section {
-                ForEach(households) { household in
-                    Button {
-                        selected = household.id?.uuidString ?? ""
-                        BudgetStore.refreshSnapshot()
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(household.displayName).foregroundStyle(.primary)
-                                Text(kind(of: household)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if household == active {
-                                Image(systemName: "checkmark").foregroundStyle(.tint)
-                            }
-                        }
-                    }
-                    .swipeActions {
-                        Button(role: .destructive) { removing = household } label: {
-                            Label(persistence.isOwner(of: household) ? "Delete" : "Leave",
-                                  systemImage: persistence.isOwner(of: household) ? "trash" : "rectangle.portrait.and.arrow.right")
-                        }
-                    }
-                }
-            } footer: {
-                Text("Tap a budget to use it. Swipe left to delete a budget you created, or to leave one your spouse shared with you.")
-            }
-        }
-        .navigationTitle("Budgets")
-        .budgetRemovalDialog(for: removing, isPresented: Binding(
-            get: { removing != nil }, set: { if !$0 { removing = nil } }
-        )) { errorMessage = $0 }
-        .alert("Something went wrong", isPresented: .constant(errorMessage != nil)) {
-            Button("OK") { errorMessage = nil }
-        } message: { Text(errorMessage ?? "") }
-    }
-
-    private func kind(of household: Household) -> String {
-        guard persistence.isOwner(of: household) else { return "Shared with you" }
-        return persistence.existingShare(for: household) == nil ? "Yours" : "Yours · shared"
-    }
-}
-
-extension View {
-    /// Confirms and performs deleting (owner) or leaving (participant) a budget.
-    func budgetRemovalDialog(for household: Household?, isPresented: Binding<Bool>,
-                             onError: @escaping (String) -> Void) -> some View {
-        let persistence = PersistenceController.shared
-        let isOwner = household.map { persistence.isOwner(of: $0) } ?? true
-        let isShared = household.flatMap { persistence.existingShare(for: $0) } != nil
-        let name = household?.displayName ?? "this budget"
-        let title = isOwner ? "Delete “\(name)”?" : "Leave “\(name)”?"
-        let message: String = if !isOwner {
-            "It will be removed from this iPhone. The person who shared it keeps it."
-        } else if isShared {
-            "This deletes the budget and all its expenses for you and everyone you shared it with. This can't be undone."
-        } else {
-            "This deletes the budget and all its expenses. This can't be undone."
-        }
-        return confirmationDialog(title, isPresented: isPresented, titleVisibility: .visible) {
-            Button(isOwner ? "Delete Budget" : "Leave Budget", role: .destructive) {
-                guard let household else { return }
-                Task { @MainActor in
-                    do { try await persistence.deleteOrLeave(household) }
-                    catch { onError(PersistenceController.describe(error)) }
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(message)
-        }
     }
 }

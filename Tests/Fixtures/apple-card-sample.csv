@@ -1,0 +1,8 @@
+Transaction Date,Clearing Date,Description,Merchant,Category,Type,Amount (USD),Purchased By
+12/03/2026,12/04/2026,"GROCERY MART #1234 100 MAIN ST ANYTOWN 12345 XX USA","Grocery Mart","Grocery","Purchase","27.60","Sam Sample"
+12/03/2026,12/04/2026,"SMOOTHIE SPOT 200 OAK AVE ANYTOWN 12345 XX USA","Smoothie Spot","Restaurants","Purchase","27.42","Alex Sample"
+12/02/2026,12/04/2026,"ELECTRONICS.COM 300 PINE RD SOMEWHERE 54321 YY USA","Electronics Store","Other","Purchase","1,676.79","Alex Sample"
+12/01/2026,12/02/2026,"CITY POWER 400 ELM ST ANYTOWN 12345 XX USA","City Power","Utilities","Purchase","93.74","Alex Sample"
+12/01/2026,12/02/2026,"ACH DEPOSIT INTERNET TRANSFER","Payment","Payment","Payment","-500.00","Alex Sample"
+11/30/2026,12/02/2026,"RETURN GROCERY MART","Grocery Mart","Grocery","Credit","-12.00","Sam Sample"
+11/29/2026,12/02/2026,"OUTDOOR GEAR CO, ""WINTER"" SALE 500 BIRCH LN FARAWAY 99999 ZZ USA","Outdoor Gear Co","Shopping","Purchase","147.40","Sam Sample"

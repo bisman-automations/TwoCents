@@ -14,6 +14,9 @@ enum AppConfig {
     /// merge changes made by the others.
     nonisolated(unsafe) static var processAuthor = "app"
 
+    /// True when the app is hosting unit tests (no iCloud, in-memory data).
+    static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     static var sharedDefaults: UserDefaults {
         UserDefaults(suiteName: appGroupID) ?? .standard
     }

@@ -1,0 +1,63 @@
+name: Screenshots
+
+# iPhone and iMessage screenshots from TwoCentsUITests/ScreenshotTests. Runs
+# after each TestFlight upload, by hand (on any branch) from the Actions tab,
+# and when committed screenshots change on main.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ""
+      only:
+        type: string
+        default: ""
+      # Declared so a call from TestFlight captures, even though its event is a push.
+      mode:
+        type: string
+        default: capture
+      upload:
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: App Store version to update (blank = MARKETING_VERSION in project.yml)
+        required: false
+      mode:
+        description: Capture new screenshots, or upload the committed ones
+        type: choice
+        default: capture
+        options: [capture, committed]
+      upload:
+        description: Upload to App Store Connect (untick to only capture and save them)
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths: ["fastlane/screenshots/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    uses: BisMan-Catholic/.github/.github/workflows/app-screenshots.yml@main
+    with:
+      version: ${{ inputs.version }}
+      only: ${{ inputs.only }}
+      mode: ${{ inputs.mode || (github.event_name == 'push' && 'committed') || 'capture' }}
+      upload: ${{ github.event_name == 'push' || inputs.upload }}
+      ios-tests: TwoCentsUITests/ScreenshotTests
+      devices: "medium large"
+      # fastlane deliver doesn't know the iMessage sizes, so this replaces the
+      # iMessage app's screenshot sets itself, after deliver's upload.
+      after-upload: |
+        if [ -z "$(find fastlane/screenshots -path '*/iMessage/*' -type f \( -name '*.jpg' -o -name '*.png' \) 2>/dev/null | head -1)" ]; then
+          echo "::warning::No iMessage screenshots to upload"; exit 0
+        fi
+        python3 -m venv "$RUNNER_TEMP/asc-venv"
+        "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet pyjwt cryptography requests pillow
+        BUNDLE_ID=$(grep -E '^\s+APP_BUNDLE_ID:' project.yml | head -1 | awk '{print $2}')
+        "$RUNNER_TEMP/asc-venv/bin/python" scripts/upload_imessage_screenshots.py "$BUNDLE_ID" "$VERSION"
+    secrets: inherit

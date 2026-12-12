@@ -1,6 +1,35 @@
 import SwiftUI
 import CoreData
 
+/// App-wide navigation requests from outside the view tree (links, controls, widgets).
+@MainActor
+final class AppRouter: ObservableObject {
+    static let shared = AppRouter()
+    @Published var showAddExpense = false
+    private var observer: NSObjectProtocol?
+
+    init() {
+        observer = NotificationCenter.default.addObserver(forName: .quickAddRequested, object: nil, queue: .main) { _ in
+            Task { @MainActor in AppRouter.shared.checkPendingQuickAdd() }
+        }
+    }
+
+    /// The Control Center control and Shortcuts set a flag, then open the app.
+    func checkPendingQuickAdd() {
+        if AppConfig.consumePendingQuickAdd() { showAddExpense = true }
+    }
+
+    /// twocents://add opens the Add Expense sheet; a file URL (a CSV shared to the app)
+    /// opens the import preview.
+    func handle(_ url: URL) {
+        if url.isFileURL {
+            ImportCoordinator.shared.open(url)
+        } else if url.scheme == "twocents", url.host == "add" {
+            showAddExpense = true
+        }
+    }
+}
+
 struct RootView: View {
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)])
     private var households: FetchedResults<Household>
@@ -11,6 +40,7 @@ struct RootView: View {
     @AppStorage(AppConfig.selectedHouseholdKey, store: AppConfig.sharedDefaults)
     private var selectedHousehold = ""
     @ObservedObject private var joining = ShareAcceptance.shared
+    @ObservedObject private var importer = ImportCoordinator.shared
 
     var body: some View {
         Group {
@@ -38,6 +68,20 @@ struct RootView: View {
             }
         }
         .animation(.default, value: joining.phase)
+        .onOpenURL { AppRouter.shared.handle($0) }
+        .sheet(item: $importer.pending) { pending in
+            if let household = BudgetStore.preferredHousehold(from: Array(households)) {
+                ImportPreviewView(pending: pending, household: household)
+            } else {
+                ContentUnavailableView("Create a budget first", systemImage: "tray",
+                                       description: Text("Then open the file again to import it."))
+            }
+        }
+        .alert("Couldn't read that file", isPresented: Binding(
+            get: { importer.errorMessage != nil }, set: { if !$0 { importer.errorMessage = nil } }
+        )) {
+            Button("OK") { importer.errorMessage = nil }
+        } message: { Text(importer.errorMessage ?? "") }
         .alert("Couldn't join the budget", isPresented: Binding(
             get: { if case .failed = joining.phase { true } else { false } },
             set: { if !$0 { joining.phase = .idle } }
@@ -52,6 +96,7 @@ struct RootView: View {
 struct MainTabView: View {
     @ObservedObject var household: Household
     @State private var showingAdd = false
+    @ObservedObject private var router = AppRouter.shared
 
     var body: some View {
         TabView {
@@ -71,6 +116,10 @@ struct MainTabView: View {
         .sheet(isPresented: $showingAdd) {
             ExpenseEditorView(household: household)
         }
+        .onChange(of: router.showAddExpense, initial: true) { _, show in
+            if show { showingAdd = true; router.showAddExpense = false }
+        }
+        .task { await BudgetNotifier.requestAuthorizationIfNeeded() }
     }
 }
 
